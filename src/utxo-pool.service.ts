@@ -1,0 +1,182 @@
+import { config } from "./config";
+
+export interface Utxo {
+  txId: string;
+  index: number;
+  amount: number;
+}
+
+/** FIFO queue of ~UTXO_SPLIT_AMOUNT HTR UTXOs for standard test funding */
+let testUtxos: Utxo[] = [];
+
+/** Single large UTXO used as input for split transactions */
+let largeUtxo: Utxo | null = null;
+
+/** Variable-amount UTXOs from partial funding change */
+let leftoverUtxos: Utxo[] = [];
+
+/** Waiters for the large UTXO (resolved when one becomes available) */
+const largeUtxoWaiters: Array<{
+  resolve: (utxo: Utxo) => void;
+  reject: (err: Error) => void;
+}> = [];
+
+/**
+ * Categorize a UTXO into the appropriate bucket.
+ * UTXOs within 10% of UTXO_SPLIT_AMOUNT go to testUtxos,
+ * the caller decides the largest for largeUtxo.
+ */
+function isTestSized(amount: number): boolean {
+  const target = config.UTXO_SPLIT_AMOUNT;
+  return amount >= target * 0.9 && amount <= target * 1.1;
+}
+
+/**
+ * After genesis wallet syncs, scan its UTXOs and sort them into buckets.
+ */
+export function populateFromUtxos(utxos: Array<{ txId: string; index: number; value: number }>): void {
+  testUtxos = [];
+  largeUtxo = null;
+  leftoverUtxos = [];
+  // Reject any pending waiters and clear the queue
+  while (largeUtxoWaiters.length > 0) {
+    const waiter = largeUtxoWaiters.shift()!;
+    waiter.reject(new Error("Pool reset"));
+  }
+
+  let largestAmount = 0;
+  let largestUtxo: Utxo | null = null;
+
+  for (const u of utxos) {
+    const utxo: Utxo = { txId: u.txId, index: u.index, amount: u.value };
+
+    if (isTestSized(u.value)) {
+      testUtxos.push(utxo);
+    } else if (u.value > largestAmount) {
+      // Push previous largest to leftovers if it existed
+      if (largestUtxo) {
+        leftoverUtxos.push(largestUtxo);
+      }
+      largestAmount = u.value;
+      largestUtxo = utxo;
+    } else {
+      leftoverUtxos.push(utxo);
+    }
+  }
+
+  largeUtxo = largestUtxo;
+
+  console.log(
+    `[utxo-pool] Populated: ${testUtxos.length} test, ` +
+    `${largeUtxo ? largeUtxo.amount : 0} large, ` +
+    `${leftoverUtxos.length} leftover`
+  );
+}
+
+/**
+ * Reserve a UTXO for a funding transaction.
+ *
+ * - amount <= UTXO_SPLIT_AMOUNT: dequeue from testUtxos (FIFO),
+ *   fallback to leftoverUtxos (find first sufficient).
+ * - amount > UTXO_SPLIT_AMOUNT: claim largeUtxo or wait with timeout.
+ *
+ * The synchronous dequeue is atomic in the JS event loop — no races.
+ */
+export async function reserveUtxo(amount: number): Promise<Utxo> {
+  if (amount <= config.UTXO_SPLIT_AMOUNT) {
+    // Try test-sized pool first
+    const utxo = testUtxos.shift();
+    if (utxo) return utxo;
+
+    // Fallback: find a sufficient leftover
+    const idx = leftoverUtxos.findIndex((u) => u.amount >= amount);
+    if (idx !== -1) {
+      return leftoverUtxos.splice(idx, 1)[0]!;
+    }
+
+    throw new Error("No available UTXOs for this amount");
+  }
+
+  // Large amount: claim largeUtxo or wait
+  if (largeUtxo && largeUtxo.amount >= amount) {
+    const utxo = largeUtxo;
+    largeUtxo = null;
+    return utxo;
+  }
+
+  // Wait for a large UTXO to become available
+  return new Promise<Utxo>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const idx = largeUtxoWaiters.findIndex((w) => w.resolve === resolve);
+      if (idx !== -1) largeUtxoWaiters.splice(idx, 1);
+      reject(new Error(`Timed out waiting for large UTXO (${config.FUND_TIMEOUT_MS}ms)`));
+    }, config.FUND_TIMEOUT_MS);
+
+    largeUtxoWaiters.push({
+      resolve: (utxo) => {
+        clearTimeout(timer);
+        resolve(utxo);
+      },
+      reject,
+    });
+  });
+}
+
+/**
+ * Return a change UTXO back to the pool after a transaction.
+ */
+export function returnChange(utxo: Utxo): void {
+  if (isTestSized(utxo.amount)) {
+    testUtxos.push(utxo);
+    return;
+  }
+
+  if (utxo.amount > config.UTXO_SPLIT_AMOUNT) {
+    if (!largeUtxo) {
+      // Check if any waiter wants it
+      const waiter = largeUtxoWaiters.shift();
+      if (waiter) {
+        waiter.resolve(utxo);
+        return;
+      }
+      largeUtxo = utxo;
+    } else {
+      // Already have a large UTXO, check waiters then push to leftovers
+      const waiter = largeUtxoWaiters.shift();
+      if (waiter) {
+        waiter.resolve(utxo);
+        return;
+      }
+      leftoverUtxos.push(utxo);
+    }
+    return;
+  }
+
+  leftoverUtxos.push(utxo);
+}
+
+/**
+ * Add multiple test-sized UTXOs (after a split transaction).
+ */
+export function addTestUtxos(utxos: Utxo[]): void {
+  testUtxos.push(...utxos);
+}
+
+/**
+ * Set the large UTXO (e.g. change from a split transaction).
+ */
+export function setLargeUtxo(utxo: Utxo): void {
+  largeUtxo = utxo;
+}
+
+export function needsRefill(): boolean {
+  return testUtxos.length < config.REFILL_THRESHOLD;
+}
+
+export function getPoolStats() {
+  return {
+    testUtxos: testUtxos.length,
+    leftoverUtxos: leftoverUtxos.length,
+    largeUtxoAmount: largeUtxo?.amount ?? null,
+  };
+}

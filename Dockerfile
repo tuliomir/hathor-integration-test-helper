@@ -17,6 +17,8 @@ COPY index.ts ./
 # Runtime configuration
 ENV NODE_ENV=production
 ENV PORT=3020
+ENV GENESIS_SEED_WORDS=""
+ENV HATHOR_NODE_URL=""
 EXPOSE 3020
 
 CMD ["bun", "run", "index.ts"]

@@ -1,9 +1,48 @@
 import { generateMultisigWallet } from "./src/wallet.service";
 import { getSimpleWalletFromCache, initializeCache } from "./src/wallet.cache";
 import { config } from "./src/config";
+import { initGenesisWallet, isGenesisReady, getGenesisAddress } from "./src/genesis.service";
+import { populateFromUtxos, getPoolStats, needsRefill } from "./src/utxo-pool.service";
+import { fundAddress, splitUtxo } from "./src/fund.service";
+import { NATIVE_TOKEN_UID } from "@hathor/wallet-lib/lib/constants";
 
-// Initialize wallet cache on startup
+// Initialize wallet cache (seed generation — always available)
 initializeCache();
+
+// Initialize genesis wallet in background (funding — only if configured)
+initGenesisWallet()
+  .then(async () => {
+    if (!isGenesisReady()) return;
+
+    // Scan wallet UTXOs and populate the pool
+    const { getGenesisWallet } = await import("./src/genesis.service");
+    const wallet = getGenesisWallet();
+
+    const utxos: Array<{ txId: string; index: number; value: number }> = [];
+    for await (const utxo of wallet.getAvailableUtxos({ token: NATIVE_TOKEN_UID })) {
+      utxos.push({
+        txId: utxo.txId,
+        index: utxo.index,
+        value: Number(utxo.value),
+      });
+    }
+
+    populateFromUtxos(utxos);
+
+    // If no test UTXOs, perform initial split
+    const stats = getPoolStats();
+    if (stats.testUtxos === 0 && stats.largeUtxoAmount) {
+      console.log("[startup] No test UTXOs found, performing initial split...");
+      const { reserveUtxo } = await import("./src/utxo-pool.service");
+      const largeUtxo = await reserveUtxo(stats.largeUtxoAmount);
+      await splitUtxo(largeUtxo);
+    }
+
+    console.log("[startup] Genesis wallet ready, UTXO pool populated");
+  })
+  .catch((err) => {
+    console.error("[startup] Genesis wallet initialization failed:", err);
+  });
 
 Bun.serve({
   port: config.PORT,
@@ -70,10 +109,70 @@ Bun.serve({
         return Response.json({ wallets, genTime });
       },
     },
+    "/fund": {
+      POST: async (req) => {
+        if (!isGenesisReady()) {
+          return Response.json(
+            { error: "Genesis wallet not ready" },
+            { status: 503 }
+          );
+        }
+
+        let body: { address?: string; amount?: number };
+        try {
+          body = await req.json();
+        } catch {
+          return Response.json(
+            { error: "Invalid JSON body" },
+            { status: 400 }
+          );
+        }
+
+        const { address, amount = config.UTXO_SPLIT_AMOUNT } = body;
+
+        if (!address || typeof address !== "string" || address.trim() === "") {
+          return Response.json(
+            { error: "address is required and must be a non-empty string" },
+            { status: 400 }
+          );
+        }
+
+        if (typeof amount !== "number" || amount <= 0) {
+          return Response.json(
+            { error: "amount must be a positive number" },
+            { status: 400 }
+          );
+        }
+
+        try {
+          const result = await fundAddress(address.trim(), amount);
+          return Response.json(result);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Unknown error";
+          if (message.includes("No available UTXOs") || message.includes("Timed out")) {
+            return Response.json({ error: message }, { status: 409 });
+          }
+          console.error("[/fund] Error:", err);
+          return Response.json({ error: message }, { status: 500 });
+        }
+      },
+    },
+    "/status": {
+      GET: () => {
+        const stats = getPoolStats();
+        return Response.json({
+          ready: isGenesisReady(),
+          ...stats,
+          genesisAddress: isGenesisReady() ? getGenesisAddress() : null,
+        });
+      },
+    },
   },
   fetch(req) {
     return new Response("Not Found", { status: 404 });
   },
 });
 
-console.log(`Hathor Seed Generator running on http://localhost:${config.PORT}`);
+console.log(
+  `Hathor Integration Test Helper running on http://localhost:${config.PORT}`
+);
