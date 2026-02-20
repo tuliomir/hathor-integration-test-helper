@@ -27,7 +27,7 @@ export const config = {
   UTXO_SPLIT_AMOUNT: BigInt(process.env.UTXO_SPLIT_AMOUNT || "1000"),
 
   /** Number of test UTXOs per split batch (max 254 outputs minus change) */
-  UTXO_SPLIT_COUNT: parseInt(process.env.UTXO_SPLIT_COUNT || "254", 10),
+  UTXO_SPLIT_COUNT: parseInt(process.env.UTXO_SPLIT_COUNT || "100", 10),
 
   /** Trigger refill when testUtxos pool drops below this count */
   REFILL_THRESHOLD: parseInt(process.env.REFILL_THRESHOLD || "10", 10),

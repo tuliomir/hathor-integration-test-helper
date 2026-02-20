@@ -30,7 +30,7 @@ JSONBigInt.bigIntReviver = function bunCompatibleBigIntReviver(
 import { generateMultisigWallet } from "./src/wallet.service";
 import { getSimpleWalletFromCache, initializeCache } from "./src/wallet.cache";
 import { config } from "./src/config";
-import { initGenesisWallet, isGenesisReady, getGenesisAddress } from "./src/genesis.service";
+import { initGenesisWallet, isGenesisReady, getGenesisAddress, waitForUtxoUnlock } from "./src/genesis.service";
 import { populateFromUtxos, getPoolStats, needsRefill } from "./src/utxo-pool.service";
 import { fundAddress, splitUtxo } from "./src/fund.service";
 import { NATIVE_TOKEN_UID } from "@hathor/wallet-lib/lib/constants";
@@ -58,12 +58,20 @@ initGenesisWallet()
 
     populateFromUtxos(utxos);
 
-    // If no test UTXOs, perform initial split
+    // If no test UTXOs, perform initial split.
+    // Genesis reward UTXOs are height-locked: they can't be spent until
+    // reward_spend_min_blocks have been mined after them. We wait for the
+    // lock to expire BEFORE attempting the split, to avoid polluting the
+    // full node's mempool with rejected transactions.
     const stats = getPoolStats();
     if (stats.testUtxos === 0 && stats.largeUtxoAmount !== null) {
       console.log("[startup] No test UTXOs found, performing initial split...");
       const { reserveUtxo } = await import("./src/utxo-pool.service");
       const largeUtxo = await reserveUtxo(stats.largeUtxoAmount);
+
+      // Wait for reward lock to expire before attempting the split.
+      await waitForUtxoUnlock(largeUtxo.txId);
+
       await splitUtxo(largeUtxo);
     }
 
