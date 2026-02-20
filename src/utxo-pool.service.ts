@@ -3,7 +3,7 @@ import { config } from "./config";
 export interface Utxo {
   txId: string;
   index: number;
-  amount: number;
+  amount: bigint;
 }
 
 /** FIFO queue of ~UTXO_SPLIT_AMOUNT HTR UTXOs for standard test funding */
@@ -26,15 +26,15 @@ const largeUtxoWaiters: Array<{
  * UTXOs within 10% of UTXO_SPLIT_AMOUNT go to testUtxos,
  * the caller decides the largest for largeUtxo.
  */
-function isTestSized(amount: number): boolean {
+function isTestSized(amount: bigint): boolean {
   const target = config.UTXO_SPLIT_AMOUNT;
-  return amount >= target * 0.9 && amount <= target * 1.1;
+  return amount >= target * 9n / 10n && amount <= target * 11n / 10n;
 }
 
 /**
  * After genesis wallet syncs, scan its UTXOs and sort them into buckets.
  */
-export function populateFromUtxos(utxos: Array<{ txId: string; index: number; value: number }>): void {
+export function populateFromUtxos(utxos: Array<{ txId: string; index: number; value: bigint }>): void {
   testUtxos = [];
   largeUtxo = null;
   leftoverUtxos = [];
@@ -44,7 +44,7 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
     waiter.reject(new Error("Pool reset"));
   }
 
-  let largestAmount = 0;
+  let largestAmount = 0n;
   let largestUtxo: Utxo | null = null;
 
   for (const u of utxos) {
@@ -82,7 +82,7 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
  *
  * The synchronous dequeue is atomic in the JS event loop — no races.
  */
-export async function reserveUtxo(amount: number): Promise<Utxo> {
+export async function reserveUtxo(amount: bigint): Promise<Utxo> {
   if (amount <= config.UTXO_SPLIT_AMOUNT) {
     // Try test-sized pool first
     const utxo = testUtxos.shift();

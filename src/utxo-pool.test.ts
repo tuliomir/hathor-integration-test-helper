@@ -22,9 +22,9 @@ describe("utxo-pool.service", () => {
   describe("populateFromUtxos", () => {
     test("categorizes test-sized UTXOs correctly", () => {
       populateFromUtxos([
-        { txId: "tx1", index: 0, value: 1000 },
-        { txId: "tx2", index: 0, value: 950 },
-        { txId: "tx3", index: 0, value: 1050 },
+        { txId: "tx1", index: 0, value: 1000n },
+        { txId: "tx2", index: 0, value: 950n },
+        { txId: "tx3", index: 0, value: 1050n },
       ]);
 
       const stats = getPoolStats();
@@ -35,14 +35,14 @@ describe("utxo-pool.service", () => {
 
     test("identifies the largest UTXO as largeUtxo", () => {
       populateFromUtxos([
-        { txId: "tx1", index: 0, value: 1000 },
-        { txId: "tx2", index: 0, value: 50000 },
-        { txId: "tx3", index: 0, value: 20000 },
+        { txId: "tx1", index: 0, value: 1000n },
+        { txId: "tx2", index: 0, value: 50000n },
+        { txId: "tx3", index: 0, value: 20000n },
       ]);
 
       const stats = getPoolStats();
       expect(stats.testUtxos).toBe(1);
-      expect(stats.largeUtxoAmount).toBe(50000);
+      expect(stats.largeUtxoAmount).toBe(50000n);
       // 20000 is not test-sized and not the largest, so it's leftover
       expect(stats.leftoverUtxos).toBe(1);
     });
@@ -56,35 +56,35 @@ describe("utxo-pool.service", () => {
     });
 
     test("single UTXO goes to largeUtxo if not test-sized", () => {
-      populateFromUtxos([{ txId: "tx1", index: 0, value: 500000 }]);
+      populateFromUtxos([{ txId: "tx1", index: 0, value: 500000n }]);
       const stats = getPoolStats();
       expect(stats.testUtxos).toBe(0);
-      expect(stats.largeUtxoAmount).toBe(500000);
+      expect(stats.largeUtxoAmount).toBe(500000n);
     });
   });
 
   describe("reserveUtxo", () => {
     test("dequeues from testUtxos in FIFO order", async () => {
       populateFromUtxos([
-        { txId: "first", index: 0, value: 1000 },
-        { txId: "second", index: 0, value: 1000 },
-        { txId: "third", index: 0, value: 1000 },
+        { txId: "first", index: 0, value: 1000n },
+        { txId: "second", index: 0, value: 1000n },
+        { txId: "third", index: 0, value: 1000n },
       ]);
 
-      const u1 = await reserveUtxo(500);
+      const u1 = await reserveUtxo(500n);
       expect(u1.txId).toBe("first");
 
-      const u2 = await reserveUtxo(500);
+      const u2 = await reserveUtxo(500n);
       expect(u2.txId).toBe("second");
 
-      const u3 = await reserveUtxo(500);
+      const u3 = await reserveUtxo(500n);
       expect(u3.txId).toBe("third");
     });
 
     test("falls back to leftoverUtxos when testUtxos empty", async () => {
       populateFromUtxos([
-        { txId: "leftover1", index: 0, value: 500 },
-        { txId: "large1", index: 0, value: 50000 },
+        { txId: "leftover1", index: 0, value: 500n },
+        { txId: "large1", index: 0, value: 50000n },
       ]);
 
       // 500 is not test-sized (too small), 50000 is the large UTXO
@@ -93,24 +93,24 @@ describe("utxo-pool.service", () => {
       expect(stats.testUtxos).toBe(0);
       expect(stats.leftoverUtxos).toBe(1);
 
-      const u = await reserveUtxo(400);
+      const u = await reserveUtxo(400n);
       expect(u.txId).toBe("leftover1");
     });
 
     test("throws when no UTXOs available for small amount", async () => {
       populateFromUtxos([]);
 
-      await expect(reserveUtxo(500)).rejects.toThrow("No available UTXOs");
+      await expect(reserveUtxo(500n)).rejects.toThrow("No available UTXOs");
     });
 
     test("claims largeUtxo for large amounts", async () => {
       populateFromUtxos([
-        { txId: "big", index: 0, value: 100000 },
+        { txId: "big", index: 0, value: 100000n },
       ]);
 
-      const u = await reserveUtxo(50000);
+      const u = await reserveUtxo(50000n);
       expect(u.txId).toBe("big");
-      expect(u.amount).toBe(100000);
+      expect(u.amount).toBe(100000n);
 
       // largeUtxo should now be null
       const stats = getPoolStats();
@@ -125,7 +125,7 @@ describe("utxo-pool.service", () => {
       (await import("./config")).config.FUND_TIMEOUT_MS = 50;
 
       try {
-        await expect(reserveUtxo(50000)).rejects.toThrow("Timed out");
+        await expect(reserveUtxo(50000n)).rejects.toThrow("Timed out");
       } finally {
         (await import("./config")).config.FUND_TIMEOUT_MS = originalTimeout;
       }
@@ -136,7 +136,7 @@ describe("utxo-pool.service", () => {
     test("adds test-sized change back to testUtxos", () => {
       populateFromUtxos([]);
 
-      returnChange({ txId: "change1", index: 1, amount: 1000 });
+      returnChange({ txId: "change1", index: 1, amount: 1000n });
       const stats = getPoolStats();
       expect(stats.testUtxos).toBe(1);
     });
@@ -144,15 +144,15 @@ describe("utxo-pool.service", () => {
     test("sets largeUtxo when returning large change", () => {
       populateFromUtxos([]);
 
-      returnChange({ txId: "change1", index: 1, amount: 50000 });
+      returnChange({ txId: "change1", index: 1, amount: 50000n });
       const stats = getPoolStats();
-      expect(stats.largeUtxoAmount).toBe(50000);
+      expect(stats.largeUtxoAmount).toBe(50000n);
     });
 
     test("pushes to leftoverUtxos for small non-test amounts", () => {
       populateFromUtxos([]);
 
-      returnChange({ txId: "change1", index: 1, amount: 200 });
+      returnChange({ txId: "change1", index: 1, amount: 200n });
       const stats = getPoolStats();
       expect(stats.leftoverUtxos).toBe(1);
     });
@@ -165,11 +165,11 @@ describe("utxo-pool.service", () => {
       cfg.FUND_TIMEOUT_MS = 5000;
 
       // Start waiting for large UTXO
-      const promise = reserveUtxo(50000);
+      const promise = reserveUtxo(50000n);
 
       // Return a large UTXO after a short delay
       setTimeout(() => {
-        returnChange({ txId: "returned", index: 0, amount: 100000 });
+        returnChange({ txId: "returned", index: 0, amount: 100000n });
       }, 10);
 
       const utxo = await promise;
@@ -187,7 +187,7 @@ describe("utxo-pool.service", () => {
       const utxos = Array.from({ length: 20 }, (_, i) => ({
         txId: `tx${i}`,
         index: 0,
-        value: 1000,
+        value: 1000n,
       }));
       populateFromUtxos(utxos);
       expect(needsRefill()).toBe(false);
@@ -199,9 +199,9 @@ describe("utxo-pool.service", () => {
       populateFromUtxos([]);
 
       addTestUtxos([
-        { txId: "split1", index: 0, amount: 1000 },
-        { txId: "split1", index: 1, amount: 1000 },
-        { txId: "split1", index: 2, amount: 1000 },
+        { txId: "split1", index: 0, amount: 1000n },
+        { txId: "split1", index: 1, amount: 1000n },
+        { txId: "split1", index: 2, amount: 1000n },
       ]);
 
       expect(getPoolStats().testUtxos).toBe(3);
@@ -210,11 +210,11 @@ describe("utxo-pool.service", () => {
 
   describe("setLargeUtxo", () => {
     test("overwrites the current largeUtxo", () => {
-      populateFromUtxos([{ txId: "old", index: 0, value: 50000 }]);
-      expect(getPoolStats().largeUtxoAmount).toBe(50000);
+      populateFromUtxos([{ txId: "old", index: 0, value: 50000n }]);
+      expect(getPoolStats().largeUtxoAmount).toBe(50000n);
 
-      setLargeUtxo({ txId: "new", index: 0, amount: 100000 });
-      expect(getPoolStats().largeUtxoAmount).toBe(100000);
+      setLargeUtxo({ txId: "new", index: 0, amount: 100000n });
+      expect(getPoolStats().largeUtxoAmount).toBe(100000n);
     });
   });
 });

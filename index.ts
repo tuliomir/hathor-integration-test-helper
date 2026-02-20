@@ -47,12 +47,12 @@ initGenesisWallet()
     const { getGenesisWallet } = await import("./src/genesis.service");
     const wallet = getGenesisWallet();
 
-    const utxos: Array<{ txId: string; index: number; value: number }> = [];
+    const utxos: Array<{ txId: string; index: number; value: bigint }> = [];
     for await (const utxo of wallet.getAvailableUtxos({ token: NATIVE_TOKEN_UID })) {
       utxos.push({
         txId: utxo.txId,
         index: utxo.index,
-        value: Number(utxo.value),
+        value: BigInt(utxo.value),
       });
     }
 
@@ -60,7 +60,7 @@ initGenesisWallet()
 
     // If no test UTXOs, perform initial split
     const stats = getPoolStats();
-    if (stats.testUtxos === 0 && stats.largeUtxoAmount) {
+    if (stats.testUtxos === 0 && stats.largeUtxoAmount !== null) {
       console.log("[startup] No test UTXOs found, performing initial split...");
       const { reserveUtxo } = await import("./src/utxo-pool.service");
       const largeUtxo = await reserveUtxo(stats.largeUtxoAmount);
@@ -147,7 +147,7 @@ Bun.serve({
           );
         }
 
-        let body: { address?: string; amount?: number };
+        let body: { address?: string; amount?: unknown };
         try {
           body = await req.json();
         } catch {
@@ -157,7 +157,7 @@ Bun.serve({
           );
         }
 
-        const { address, amount = config.UTXO_SPLIT_AMOUNT } = body;
+        const { address, amount: rawAmount } = body;
 
         if (!address || typeof address !== "string" || address.trim() === "") {
           return Response.json(
@@ -166,16 +166,40 @@ Bun.serve({
           );
         }
 
-        if (typeof amount !== "number" || amount <= 0) {
+        let amount: bigint;
+        if (rawAmount === undefined || rawAmount === null) {
+          amount = config.UTXO_SPLIT_AMOUNT;
+        } else if (typeof rawAmount === "number") {
+          if (!Number.isFinite(rawAmount) || rawAmount <= 0 || !Number.isInteger(rawAmount)) {
+            return Response.json(
+              { error: "amount must be a positive integer" },
+              { status: 400 }
+            );
+          }
+          console.warn(`[/fund] Received numeric amount ${rawAmount}, converting to BigInt`);
+          amount = BigInt(rawAmount);
+        } else if (typeof rawAmount === "string") {
+          const parsed = Number(rawAmount);
+          if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isInteger(parsed)) {
+            return Response.json(
+              { error: "amount must be a positive integer" },
+              { status: 400 }
+            );
+          }
+          console.warn(`[/fund] Received string amount "${rawAmount}", converting to ${parsed}`);
+          amount = BigInt(parsed);
+        } else {
           return Response.json(
-            { error: "amount must be a positive number" },
+            { error: "amount must be a positive integer" },
             { status: 400 }
           );
         }
 
         try {
           const result = await fundAddress(address.trim(), amount);
-          return Response.json(result);
+          return new Response(JSONBigInt.stringify(result), {
+            headers: { "Content-Type": "application/json" },
+          });
         } catch (err) {
           const message = err instanceof Error ? err.message : "Unknown error";
           if (message.includes("No available UTXOs") || message.includes("Timed out")) {
@@ -189,10 +213,12 @@ Bun.serve({
     "/status": {
       GET: () => {
         const stats = getPoolStats();
-        return Response.json({
+        return new Response(JSONBigInt.stringify({
           ready: isGenesisReady(),
           ...stats,
           genesisAddress: isGenesisReady() ? getGenesisAddress() : null,
+        }), {
+          headers: { "Content-Type": "application/json" },
         });
       },
     },

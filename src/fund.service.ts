@@ -35,7 +35,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     // Calculate how many test UTXOs we can create
     const maxOutputs = Math.min(
       config.UTXO_SPLIT_COUNT,
-      Math.floor(utxo.amount / splitAmount) - 1 // Reserve room for change
+      Number(utxo.amount / splitAmount) - 1 // Reserve room for change
     );
 
     if (maxOutputs < 1) {
@@ -54,7 +54,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     for (let i = 0; i < maxOutputs; i++) {
       builder.addTokenOutput({
         address: "{addr}",
-        amount: BigInt(splitAmount),
+        amount: splitAmount,
       });
     }
 
@@ -92,8 +92,8 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     // Change output is the last one (if it exists)
     if (tx.outputs.length > maxOutputs) {
       const changeOutput = tx.outputs[maxOutputs]!;
-      const changeAmount = Number(changeOutput.value);
-      if (changeAmount > 0) {
+      const changeAmount = BigInt(changeOutput.value);
+      if (changeAmount > 0n) {
         setLargeUtxo({ txId, index: maxOutputs, amount: changeAmount });
       }
     }
@@ -108,7 +108,7 @@ export type UtxoSource = "test" | "large" | "leftover";
 
 export interface FundResult {
   txId: string;
-  amount: number;
+  amount: bigint;
   utxoSource: UtxoSource;
 }
 
@@ -117,15 +117,15 @@ export interface FundResult {
  */
 export async function fundAddress(
   address: string,
-  amount: number
+  amount: bigint
 ): Promise<FundResult> {
   const utxo = await reserveUtxo(amount);
 
   // Determine source for response metadata
   const utxoSource: UtxoSource =
-    utxo.amount > config.UTXO_SPLIT_AMOUNT * 1.1
+    utxo.amount > config.UTXO_SPLIT_AMOUNT * 11n / 10n
       ? "large"
-      : utxo.amount >= config.UTXO_SPLIT_AMOUNT * 0.9
+      : utxo.amount >= config.UTXO_SPLIT_AMOUNT * 9n / 10n
         ? "test"
         : "leftover";
 
@@ -138,7 +138,7 @@ export async function fundAddress(
     .addRawInput({ txId: utxo.txId, index: utxo.index })
     .addTokenOutput({
       address: "{recipient}",
-      amount: BigInt(amount),
+      amount,
     })
     .addCompleteAction({
       changeAddress: "{change}",
@@ -162,8 +162,8 @@ export async function fundAddress(
   // Return change UTXO to pool (output at index 1 if it exists)
   if (tx.outputs.length > 1) {
     const changeOutput = tx.outputs[1]!;
-    const changeAmount = Number(changeOutput.value);
-    if (changeAmount > 0) {
+    const changeAmount = BigInt(changeOutput.value);
+    if (changeAmount > 0n) {
       returnChange({ txId, index: 1, amount: changeAmount });
     }
   }
@@ -183,7 +183,7 @@ function triggerBackgroundRefill(): void {
   // Import dynamically to get current largeUtxo
   import("./utxo-pool.service").then(({ getPoolStats }) => {
     const stats = getPoolStats();
-    if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2) {
+    if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2n) {
       // Re-reserve the large UTXO for splitting
       reserveUtxo(stats.largeUtxoAmount).then((utxo) => {
         splitUtxo(utxo).catch((err) =>

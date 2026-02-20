@@ -24,7 +24,7 @@ export const config = {
   HATHOR_NODE_URL: process.env.HATHOR_NODE_URL || "http://localhost:8083/v1a/",
 
   /** HTR amount per test UTXO (integer, no decimals) */
-  UTXO_SPLIT_AMOUNT: parseInt(process.env.UTXO_SPLIT_AMOUNT || "1000", 10),
+  UTXO_SPLIT_AMOUNT: BigInt(process.env.UTXO_SPLIT_AMOUNT || "1000"),
 
   /** Number of test UTXOs per split batch (max 254 outputs minus change) */
   UTXO_SPLIT_COUNT: parseInt(process.env.UTXO_SPLIT_COUNT || "254", 10),
