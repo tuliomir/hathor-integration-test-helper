@@ -1,16 +1,26 @@
-// Patch wallet-lib's BigInt reviver for Bun/JSC compatibility.
-// The reviver catches SyntaxError from BigInt() on floats (e.g. "1.7e10")
-// but only checks V8 error messages. Bun's JSC throws "Failed to parse
-// String to BigInt" instead, which goes uncaught and crashes the process.
+// Replace wallet-lib's BigInt reviver for Bun/JSC compatibility.
+// The original catches SyntaxError from BigInt() on floats (e.g. "1.7e10")
+// but only matches V8 error messages. Bun's JSC throws "Failed to parse
+// String to BigInt", which the original logs as an error and then re-throws.
+// We replace the reviver entirely so the JSC case is handled silently,
+// matching the V8 behavior exactly.
 import { JSONBigInt } from "@hathor/wallet-lib/lib/utils/bigint";
 
-const _originalReviver = JSONBigInt.bigIntReviver;
-JSONBigInt.bigIntReviver = function patchedBigIntReviver(key: string, value: unknown, context: { source: string }) {
+JSONBigInt.bigIntReviver = function bunCompatibleBigIntReviver(
+  _key: string,
+  value: unknown,
+  context: { source: string }
+) {
+  if (typeof value !== "number") return value;
   try {
-    return _originalReviver.call(this, key, value, context);
+    const bigIntValue = BigInt(context.source);
+    if (bigIntValue < Number.MIN_SAFE_INTEGER || bigIntValue > Number.MAX_SAFE_INTEGER) {
+      return bigIntValue;
+    }
+    return value;
   } catch (e) {
-    if (e instanceof SyntaxError && e.message === "Failed to parse String to BigInt") {
-      // Float / scientific notation number — keep as plain number (same as V8 path)
+    if (e instanceof SyntaxError) {
+      // Float or scientific notation (e.g. "1.5", "1e2") — keep as number.
       return value;
     }
     throw e;
