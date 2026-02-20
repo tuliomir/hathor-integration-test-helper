@@ -15,6 +15,50 @@ The test helper service must be running and reachable. It needs:
 The service runs on port 3020 by default. All examples below use
 `http://localhost:3020` — adjust to your deployment.
 
+## Running with Docker Compose (recommended for external repos)
+
+Add the test helper as a service in your project's `docker-compose.yml`:
+
+```yaml
+services:
+  hathor-test-helper:
+    image: hathor/hathor-integration-test-helper:latest
+    ports:
+      - "3020:3020"
+    environment:
+      GENESIS_SEED_WORDS: ${GENESIS_SEED_WORDS}
+      HATHOR_NODE_URL: http://hathor-fullnode:8083/v1a/
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3020/status').then(r=>r.json()).then(s=>{if(!s.ready)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 20
+    depends_on:
+      hathor-fullnode:
+        condition: service_healthy
+```
+
+Set `GENESIS_SEED_WORDS` in your `.env` file or CI secrets. The
+`HATHOR_NODE_URL` should point to your full node service name within
+the Docker network.
+
+Your integration test service can then `depends_on` the test helper
+with `condition: service_healthy` to wait until the UTXO pool is ready:
+
+```yaml
+  integration-tests:
+    build: .
+    environment:
+      TEST_HELPER_URL: http://hathor-test-helper:3020
+    depends_on:
+      hathor-test-helper:
+        condition: service_healthy
+```
+
+The healthcheck only passes when `GET /status` returns `ready: true`,
+meaning the genesis wallet is synced and the UTXO pool is populated.
+
 ## Workflow overview
 
 ```

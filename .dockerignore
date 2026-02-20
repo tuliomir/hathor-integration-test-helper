@@ -9,7 +9,7 @@ node_modules
 *.md
 
 # Tests
-*.test.ts
+**/*.test.ts
 coverage
 *.lcov
 
@@ -31,3 +31,7 @@ dist
 *.tgz
 *.tsbuildinfo
 .cache
+tsconfig.json
+Makefile
+docker-compose.yml
+docs

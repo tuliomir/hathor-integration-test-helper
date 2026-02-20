@@ -29,7 +29,9 @@ push: build
 
 .PHONY: run
 run:
-	docker run --rm -p 3020:3020 $(IMAGE_NAME):latest
+	docker run --rm -p 3020:3020 \
+		--env-file .env \
+		$(IMAGE_NAME):latest
 
 .PHONY: clean
 clean:
