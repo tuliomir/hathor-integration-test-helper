@@ -2,8 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import type { Server } from "bun";
 
 let server: Server;
-const PORT = 3001; // Use different port to avoid conflicts
-const BASE_URL = `http://localhost:${PORT}`;
+let BASE_URL: string;
 
 beforeAll(async () => {
   // Import wallet service and cache
@@ -11,7 +10,7 @@ beforeAll(async () => {
   const { getSimpleWalletFromCache } = await import("./src/wallet.cache");
 
   server = Bun.serve({
-    port: PORT,
+    port: 0, // OS-assigned port to avoid conflicts
     routes: {
       "/simpleWallet": {
         GET: () => {
@@ -79,6 +78,7 @@ beforeAll(async () => {
       return new Response("Not Found", { status: 404 });
     },
   });
+  BASE_URL = `http://localhost:${server.port}`;
 });
 
 afterAll(() => {

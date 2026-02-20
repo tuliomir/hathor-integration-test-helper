@@ -16,8 +16,7 @@ mock.module("./genesis.service", () => ({
 }));
 
 let server: Server;
-const PORT = 3002;
-const BASE_URL = `http://localhost:${PORT}`;
+let BASE_URL: string;
 
 beforeAll(() => {
   // Populate pool with test UTXOs
@@ -32,7 +31,7 @@ beforeAll(() => {
   genesisReady = true;
 
   server = Bun.serve({
-    port: PORT,
+    port: 0, // OS-assigned port to avoid conflicts
     routes: {
       "/status": {
         GET: () => {
@@ -93,6 +92,7 @@ beforeAll(() => {
       return new Response("Not Found", { status: 404 });
     },
   });
+  BASE_URL = `http://localhost:${server.port}`;
 });
 
 afterAll(() => {
