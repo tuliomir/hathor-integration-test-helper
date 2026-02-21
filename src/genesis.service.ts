@@ -1,5 +1,7 @@
 import HathorWallet from "@hathor/wallet-lib/lib/new/wallet";
 import WalletConnection from "@hathor/wallet-lib/lib/new/connection";
+import walletLibConfig from "@hathor/wallet-lib/lib/config";
+import { TX_WEIGHT_CONSTANTS } from "@hathor/wallet-lib/lib/constants";
 import { config } from "./config";
 
 let wallet: InstanceType<typeof HathorWallet> | null = null;
@@ -19,6 +21,21 @@ export async function initGenesisWallet(): Promise<void> {
   }
 
   console.log("[genesis] Starting genesis wallet...");
+
+  walletLibConfig.setTxMiningUrl(config.TX_MINING_URL);
+  console.log(`[genesis] TX mining service: ${config.TX_MINING_URL}`);
+
+  // On private testnets with --test-mode-tx-weight, the fullnode accepts
+  // weight=1. Wallet-lib hardcodes txMinWeight=14, coefficient=1.6, k=100
+  // which produces high weights that the dev-miner can't solve quickly.
+  // Override all three to produce minimal weights, matching the approach
+  // in wallet-lib's own integration test setup.
+  if (config.TX_MIN_WEIGHT) {
+    TX_WEIGHT_CONSTANTS.txMinWeight = config.TX_MIN_WEIGHT;
+    TX_WEIGHT_CONSTANTS.txWeightCoefficient = 0;
+    TX_WEIGHT_CONSTANTS.txMinWeightK = 0;
+    console.log(`[genesis] TX weight constants overridden (minWeight=${config.TX_MIN_WEIGHT})`);
+  }
 
   const connection = new WalletConnection({
     network: config.NETWORK,

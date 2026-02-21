@@ -23,6 +23,12 @@ export const config = {
   /** Full node URL (wallet-lib Connection server) */
   HATHOR_NODE_URL: process.env.HATHOR_NODE_URL || "http://localhost:8083/v1a/",
 
+  /** TX mining service URL for wallet-lib to delegate PoW */
+  TX_MINING_URL: process.env.TX_MINING_URL || "http://localhost:8035/",
+
+  /** Override wallet-lib's hardcoded txMinWeight (14) for private testnets */
+  TX_MIN_WEIGHT: process.env.TX_MIN_WEIGHT ? parseInt(process.env.TX_MIN_WEIGHT, 10) : undefined,
+
   /** HTR amount per test UTXO (integer, no decimals) */
   UTXO_SPLIT_AMOUNT: BigInt(process.env.UTXO_SPLIT_AMOUNT || "1000"),
 
