@@ -70,7 +70,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     });
 
     const sendTx = new SendTransaction({
-      storage: wallet.storage,
+      wallet,
       transaction: tx,
     });
     await sendTx.runFromMining();
@@ -152,7 +152,7 @@ export async function fundAddress(
   });
 
   const sendTx = new SendTransaction({
-    storage: wallet.storage,
+    wallet,
     transaction: tx,
   });
   await sendTx.runFromMining();
