@@ -1,5 +1,6 @@
 import { TransactionTemplateBuilder } from "@hathor/wallet-lib/lib/template/transaction";
 import SendTransaction from "@hathor/wallet-lib/lib/new/sendTransaction";
+import { NATIVE_TOKEN_UID } from "@hathor/wallet-lib/lib/constants";
 import { getGenesisWallet, getGenesisAddress } from "./genesis.service";
 import {
   addTestUtxos,
@@ -7,11 +8,14 @@ import {
   returnChange,
   needsRefill,
   reserveUtxo,
+  populateFromUtxos,
+  getPoolStats,
   type Utxo,
 } from "./utxo-pool.service";
 import { config } from "./config";
 
 let splitInProgress = false;
+let rescanInProgress: Promise<void> | null = null;
 
 /**
  * Split a large UTXO into many test-sized UTXOs.
@@ -113,11 +117,81 @@ export interface FundResult {
 }
 
 /**
+ * Re-query wallet-lib for available UTXOs and repopulate the pool.
+ *
+ * Called when a fund attempt fails because a UTXO was spent externally
+ * (e.g. by an integration test that bypasses this service). Concurrent
+ * callers coalesce into a single rescan; new /fund requests wait until
+ * the rescan completes.
+ */
+export async function rescanUtxoPool(): Promise<void> {
+  if (rescanInProgress) return rescanInProgress;
+
+  rescanInProgress = (async () => {
+    // Brief delay so the websocket can deliver any recent external tx
+    await new Promise((r) => setTimeout(r, 1_000));
+
+    console.log("[fund] Rescanning wallet UTXOs...");
+    const wallet = getGenesisWallet();
+
+    const utxos: Array<{ txId: string; index: number; value: bigint }> = [];
+    for await (const utxo of wallet.getAvailableUtxos({ token: NATIVE_TOKEN_UID })) {
+      utxos.push({
+        txId: utxo.txId,
+        index: utxo.index,
+        value: BigInt(utxo.value),
+      });
+    }
+
+    populateFromUtxos(utxos);
+
+    const stats = getPoolStats();
+    console.log(
+      `[fund] Rescan complete: ${stats.testUtxos} test, ` +
+      `${stats.largeUtxoAmount ?? 0} large, ${stats.leftoverUtxos} leftover`
+    );
+
+    // If the external spend consumed all test UTXOs, re-split
+    if (stats.testUtxos === 0 && stats.largeUtxoAmount !== null) {
+      console.log("[fund] No test UTXOs after rescan, performing split...");
+      const largeUtxo = await reserveUtxo(stats.largeUtxoAmount);
+      await splitUtxo(largeUtxo);
+    }
+  })();
+
+  try {
+    await rescanInProgress;
+  } finally {
+    rescanInProgress = null;
+  }
+}
+
+function isStaleUtxoError(err: unknown): boolean {
+  return err instanceof Error && err.message.includes("already been spent");
+}
+
+/**
  * Fund a test address by reserving a UTXO and sending a transaction.
+ *
+ * If the fullnode rejects the tx because the UTXO was spent externally,
+ * the pool is rescanned from wallet-lib and the operation retries once.
  */
 export async function fundAddress(
   address: string,
   amount: bigint
+): Promise<FundResult> {
+  if (rescanInProgress) {
+    console.log("[fund] Waiting for UTXO pool rescan to complete...");
+    await rescanInProgress;
+  }
+
+  return attemptFund(address, amount, /* retriesLeft */ 1);
+}
+
+async function attemptFund(
+  address: string,
+  amount: bigint,
+  retriesLeft: number,
 ): Promise<FundResult> {
   const utxo = await reserveUtxo(amount);
 
@@ -155,7 +229,20 @@ export async function fundAddress(
     wallet,
     transaction: tx,
   });
-  await sendTx.runFromMining();
+
+  try {
+    await sendTx.runFromMining();
+  } catch (err) {
+    if (retriesLeft > 0 && isStaleUtxoError(err)) {
+      console.warn(
+        `[fund] UTXO ${utxo.txId}:${utxo.index} was spent externally, ` +
+        `rescanning pool and retrying...`
+      );
+      await rescanUtxoPool();
+      return attemptFund(address, amount, retriesLeft - 1);
+    }
+    throw err;
+  }
 
   const txId = tx.hash!;
 

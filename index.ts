@@ -81,6 +81,8 @@ initGenesisWallet()
     console.error("[startup] Genesis wallet initialization failed:", err);
   });
 
+let fundSeq = 0;
+
 Bun.serve({
   port: config.PORT,
   routes: {
@@ -205,6 +207,9 @@ Bun.serve({
 
         try {
           const result = await fundAddress(address.trim(), amount);
+          fundSeq++;
+          const stats = getPoolStats();
+          console.log(`[/fund] Sent UTXO ${fundSeq} of ${fundSeq + stats.testUtxos} (txId=${result.txId})`);
           return new Response(JSONBigInt.stringify(result), {
             headers: { "Content-Type": "application/json" },
           });
