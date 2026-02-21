@@ -11,6 +11,58 @@ import {
 } from "./utxo-pool.service";
 import { config } from "./config";
 
+/**
+ * Mine and push a transaction locally, bypassing the tx-mining-service.
+ *
+ * On a private testnet with --test-mode-tx-weight, the fullnode accepts
+ * transactions with weight=1. This avoids the race condition where the
+ * external tx-mining-service assigns parents from recently-mined blocks
+ * that haven't been fully committed to the fullnode's storage yet.
+ *
+ * Steps:
+ * 1. Fetch valid parents from the fullnode's /tx_parents endpoint
+ * 2. Set timestamp, weight=1, nonce=0
+ * 3. Compute the transaction hash
+ * 4. Push directly to the fullnode via /push_tx
+ */
+async function mineAndPushLocally(sendTx: InstanceType<typeof SendTransaction>): Promise<void> {
+  const tx = sendTx.transaction!;
+  const nodeUrl = config.HATHOR_NODE_URL;
+
+  // 1. Get valid parents from the fullnode
+  const parentsRes = await fetch(`${nodeUrl}tx_parents`);
+  const parentsData = await parentsRes.json() as { success: boolean; tx_parents: string[] };
+  if (!parentsData.success || !parentsData.tx_parents?.length) {
+    throw new Error(`Failed to get tx_parents: ${JSON.stringify(parentsData)}`);
+  }
+
+  tx.parents = parentsData.tx_parents;
+  tx.timestamp = Math.floor(Date.now() / 1000);
+  tx.weight = 1;
+
+  // 2. Solve PoW: hash must be < 2^(256 - weight) = 2^255
+  //    With weight=1, ~50% of nonces pass on the first try.
+  const target = 2n ** 255n;
+  for (let nonce = 0; nonce < 1000; nonce++) {
+    tx.nonce = nonce;
+    tx.updateHash();
+    const hashInt = BigInt("0x" + tx.hash!);
+    if (hashInt < target) break;
+  }
+
+  // 3. Push to fullnode
+  const txHex = tx.toHex();
+  const pushRes = await fetch(`${nodeUrl}push_tx`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hex_tx: txHex }),
+  });
+  const pushData = await pushRes.json() as { success: boolean; message?: string };
+  if (!pushData.success) {
+    throw new Error(pushData.message || "push_tx failed");
+  }
+}
+
 let splitInProgress = false;
 
 /**
@@ -73,7 +125,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
       storage: wallet.storage,
       transaction: tx,
     });
-    await sendTx.runFromMining();
+    await mineAndPushLocally(sendTx);
 
     const txId = tx.hash!;
     console.log(`[fund] Split tx: ${txId}`);
@@ -155,7 +207,7 @@ export async function fundAddress(
     storage: wallet.storage,
     transaction: tx,
   });
-  await sendTx.runFromMining();
+  await mineAndPushLocally(sendTx);
 
   const txId = tx.hash!;
 

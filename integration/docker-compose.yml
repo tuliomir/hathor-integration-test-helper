@@ -1,0 +1,85 @@
+services:
+
+  fullnode:
+    image: ${FULLNODE_IMAGE:-hathornetwork/hathor-core:experimental-push_fee_header}
+    command: [
+      "run_node",
+      "--listen", "tcp:40404",
+      "--status", "8080",
+      "--test-mode-tx-weight",
+      "--wallet-index",
+      "--allow-mining-without-peers",
+      "--unsafe-mode", "nano-testnet-bravo",
+      "--data", "./tmp",
+      "--nc-indexes",
+    ]
+    environment:
+      HATHOR_CONFIG_YAML: privnet/conf/privnet.yml
+    ports:
+      - "8083:8080"
+    volumes:
+      - type: bind
+        source: ./
+        target: /privnet/conf
+    networks:
+      - privnet
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; import json; r = urllib.request.urlopen('http://localhost:8080/v1a/status'); body = json.loads(r.read()); assert body['server']['state'] == 'READY'"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+
+  tx-mining-service:
+    platform: linux/amd64
+    image: ${TXMINING_IMAGE:-hathornetwork/tx-mining-service}
+    depends_on:
+      fullnode:
+        condition: service_healthy
+    ports:
+      - "8035:8035"
+    command: [
+      "http://fullnode:8080",
+      "--stratum-port=8034",
+      "--api-port=8035"
+    ]
+    networks:
+      - privnet
+
+  cpuminer:
+    image: hathornetwork/cpuminer
+    depends_on:
+      - tx-mining-service
+    command: [
+      "-a", "sha256d",
+      "--coinbase-addr", "WPhehTyNHTPz954CskfuSgLEfuKXbXeK3f",
+      "-o", "stratum+tcp://tx-mining-service:8034",
+      "--retry-pause", "5",
+      "-t", "1"
+    ]
+    networks:
+      - privnet
+
+  hathor-test-helper:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    ports:
+      - "3020:3020"
+    environment:
+      GENESIS_SEED_WORDS: "avocado spot town typical traffic vault danger century property shallow divorce festival spend attack anchor afford rotate green audit adjust fade wagon depart level"
+      HATHOR_NODE_URL: http://fullnode:8080/v1a/
+      UTXO_SPLIT_COUNT: "100"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3020/status').then(r=>r.json()).then(s=>{if(!s.ready)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 120s
+      retries: 30
+    depends_on:
+      fullnode:
+        condition: service_healthy
+    networks:
+      - privnet
+
+networks:
+  privnet:
