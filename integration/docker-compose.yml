@@ -70,7 +70,8 @@ services:
       HATHOR_NODE_URL: http://fullnode:8080/v1a/
       TX_MINING_URL: http://tx-mining-service:8035/
       TX_MIN_WEIGHT: "1"
-      UTXO_SPLIT_COUNT: "100"
+      UTXO_SPLIT_COUNT: "10"
+      REFILL_THRESHOLD: "3"
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://localhost:3020/status').then(r=>r.json()).then(s=>{if(!s.ready)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 5s

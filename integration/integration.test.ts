@@ -208,4 +208,51 @@ describe("integration: hathor-test-helper", () => {
     // Pool should have fewer UTXOs (at least 1 consumed, possibly +1 leftover from change)
     expect(after.testUtxos).toBeLessThan(before.testUtxos);
   }, 60_000);
+
+  // IMPORTANT: This test MUST be the last one in the suite. It depletes
+  // the UTXO pool below REFILL_THRESHOLD to trigger a background re-split.
+  // Moving it earlier would starve subsequent tests of UTXOs.
+  test("UTXO pool auto-refills when depleted below threshold", async () => {
+    // Query current pool size and spend until below REFILL_THRESHOLD (3)
+    const REFILL_THRESHOLD = 3;
+    const status = await fetch(`${HELPER_URL}/status`)
+      .then((r) => r.json() as Promise<{ testUtxos: number }>);
+    const toSpend = Math.max(0, status.testUtxos - REFILL_THRESHOLD + 1);
+    console.log(`Pool has ${status.testUtxos} UTXOs, spending ${toSpend} to trigger refill`);
+
+    const wallet = await fetch(`${HELPER_URL}/simpleWallet`)
+      .then((r) => r.json() as Promise<{ addresses: string[] }>);
+
+    for (let i = 0; i < toSpend; i++) {
+      // Small delay between calls to avoid timestamp collisions
+      if (i > 0) await new Promise((r) => setTimeout(r, 1_500));
+      const res = await fetch(`${HELPER_URL}/fund`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: wallet.addresses[i % wallet.addresses.length] }),
+      });
+      expect(res.status).toBe(200);
+    }
+
+    const afterSpend = await fetch(`${HELPER_URL}/status`)
+      .then((r) => r.json() as Promise<{ testUtxos: number }>);
+    console.log(`Pool after spending: ${afterSpend.testUtxos} test UTXOs`);
+
+    // Poll until the pool recovers (background refill splits the large UTXO)
+    const refillTimeout = 60_000;
+    const start = Date.now();
+    let recovered = false;
+    while (Date.now() - start < refillTimeout) {
+      const status = await fetch(`${HELPER_URL}/status`)
+        .then((r) => r.json() as Promise<{ testUtxos: number }>);
+      if (status.testUtxos > afterSpend.testUtxos) {
+        console.log(`Pool refilled: ${status.testUtxos} test UTXOs`);
+        recovered = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+
+    expect(recovered).toBe(true);
+  }, 120_000);
 });

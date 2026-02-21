@@ -178,20 +178,24 @@ export async function fundAddress(
 
 /**
  * Trigger a background split refill (non-blocking).
+ *
+ * Waits 1.5s before splitting to avoid timestamp collisions: the fullnode
+ * requires tx.timestamp > parent.timestamp, and the parent is typically
+ * the fund transaction that just triggered this refill.
  */
 function triggerBackgroundRefill(): void {
-  // Import dynamically to get current largeUtxo
-  import("./utxo-pool.service").then(({ getPoolStats }) => {
-    const stats = getPoolStats();
-    if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2n) {
-      // Re-reserve the large UTXO for splitting
-      reserveUtxo(stats.largeUtxoAmount).then((utxo) => {
-        splitUtxo(utxo).catch((err) =>
-          console.error("[fund] Background refill failed:", err)
-        );
-      }).catch(() => {
-        // No large UTXO available, skip refill
-      });
-    }
-  });
+  setTimeout(() => {
+    import("./utxo-pool.service").then(({ getPoolStats }) => {
+      const stats = getPoolStats();
+      if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2n) {
+        reserveUtxo(stats.largeUtxoAmount).then((utxo) => {
+          splitUtxo(utxo).catch((err) =>
+            console.error("[fund] Background refill failed:", err)
+          );
+        }).catch(() => {
+          // No large UTXO available, skip refill
+        });
+      }
+    });
+  }, 1_500);
 }
