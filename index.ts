@@ -209,7 +209,7 @@ Bun.serve({
           const result = await fundAddress(address.trim(), amount);
           fundSeq++;
           const stats = getPoolStats();
-          console.log(`[/fund] Sent UTXO ${fundSeq} of ${fundSeq + stats.testUtxos} (txId=${result.txId})`);
+          console.log(`[/fund] #${fundSeq} sent, ${stats.testUtxos} test UTXOs remaining (txId=${result.txId})`);
           return new Response(JSONBigInt.stringify(result), {
             headers: { "Content-Type": "application/json" },
           });
