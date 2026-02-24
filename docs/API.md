@@ -28,11 +28,11 @@ No parameters.
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `words` | `string` | 24-word BIP39 mnemonic seed phrase |
+| Field       | Type       | Description                                          |
+|-------------|------------|------------------------------------------------------|
+| `words`     | `string`   | 24-word BIP39 mnemonic seed phrase                   |
 | `addresses` | `string[]` | 22 derived P2PKH addresses (testnet, start with `W`) |
-| `genTime` | `number` | Generation time in milliseconds |
+| `genTime`   | `number`   | Generation time in milliseconds                      |
 
 ### TypeScript type
 
@@ -64,9 +64,9 @@ participant, all sharing the same derived P2SH addresses.
 
 Query parameters (both required):
 
-| Param | Type | Constraints |
-|-------|------|-------------|
-| `participants` | `number` | >= 1, total signers |
+| Param           | Type     | Constraints           |
+|-----------------|----------|-----------------------|
+| `participants`  | `number` | >= 1, total signers   |
 | `numSignatures` | `number` | >= 1, <= participants |
 
 ### Response 200
@@ -89,13 +89,13 @@ Query parameters (both required):
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `wallets` | `MultisigWallet[]` | One per participant |
-| `wallets[].words` | `string` | This participant's seed |
-| `wallets[].addresses` | `string[]` | 22 shared P2SH addresses (start with `w`) |
-| `wallets[].multisigDebugData` | `object` | All seeds, pubkeys, config |
-| `genTime` | `number` | Generation time in milliseconds |
+| Field                         | Type               | Description                               |
+|-------------------------------|--------------------|-------------------------------------------|
+| `wallets`                     | `MultisigWallet[]` | One per participant                       |
+| `wallets[].words`             | `string`           | This participant's seed                   |
+| `wallets[].addresses`         | `string[]`         | 22 shared P2SH addresses (start with `w`) |
+| `wallets[].multisigDebugData` | `object`           | All seeds, pubkeys, config                |
+| `genTime`                     | `number`           | Generation time in milliseconds           |
 
 ### Response 400
 
@@ -135,10 +135,10 @@ conflict.
 }
 ```
 
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `address` | `string` | — | **Required.** Destination address |
-| `amount` | `number` | `1000` | HTR to send (integer, no decimals) |
+| Field     | Type     | Default | Description                        |
+|-----------|----------|---------|------------------------------------|
+| `address` | `string` | —       | **Required.** Destination address  |
+| `amount`  | `number` | `1000`  | HTR to send (integer, no decimals) |
 
 ### Response 200
 
@@ -150,31 +150,31 @@ conflict.
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `txId` | `string` | Transaction hash (on the Hathor network) |
-| `amount` | `number` | HTR amount sent |
-| `utxoSource` | `"test" \| "large" \| "leftover"` | Which pool bucket the UTXO came from |
+| Field        | Type                              | Description                              |
+|--------------|-----------------------------------|------------------------------------------|
+| `txId`       | `string`                          | Transaction hash (on the Hathor network) |
+| `amount`     | `number`                          | HTR amount sent                          |
+| `utxoSource` | `"test" \| "large" \| "leftover"` | Which pool bucket the UTXO came from     |
 
 ### UTXO source types
 
-| Source | Meaning |
-|--------|---------|
-| `test` | Standard pre-split UTXO (~1000 HTR). Normal case. |
-| `large` | The large change UTXO. Used when `amount > 1000`. |
+| Source     | Meaning                                                      |
+|------------|--------------------------------------------------------------|
+| `test`     | Standard pre-split UTXO (~1000 HTR). Normal case.            |
+| `large`    | The large change UTXO. Used when `amount > 1000`.            |
 | `leftover` | A variable-size change UTXO from a previous partial funding. |
 
 ### Error responses
 
-| Status | Condition | Body |
-|--------|-----------|------|
-| 400 | Missing/invalid address or amount | `{ "error": "address is required and must be a non-empty string" }` |
-| 400 | Invalid JSON body | `{ "error": "Invalid JSON body" }` |
-| 400 | Non-positive amount | `{ "error": "amount must be a positive number" }` |
-| 409 | No UTXOs available | `{ "error": "No available UTXOs for this amount" }` |
-| 409 | Large UTXO wait timed out | `{ "error": "Timed out waiting for large UTXO (30000ms)" }` |
-| 500 | Transaction broadcast failure | `{ "error": "<wallet-lib error message>" }` |
-| 503 | Genesis wallet not synced yet | `{ "error": "Genesis wallet not ready" }` |
+| Status | Condition                         | Body                                                                |
+|--------|-----------------------------------|---------------------------------------------------------------------|
+| 400    | Missing/invalid address or amount | `{ "error": "address is required and must be a non-empty string" }` |
+| 400    | Invalid JSON body                 | `{ "error": "Invalid JSON body" }`                                  |
+| 400    | Non-positive amount               | `{ "error": "amount must be a positive number" }`                   |
+| 409    | No UTXOs available                | `{ "error": "No available UTXOs for this amount" }`                 |
+| 409    | Large UTXO wait timed out         | `{ "error": "Timed out waiting for large UTXO (30000ms)" }`         |
+| 500    | Transaction broadcast failure     | `{ "error": "<wallet-lib error message>" }`                         |
+| 503    | Genesis wallet not synced yet     | `{ "error": "Genesis wallet not ready" }`                           |
 
 ### Example
 
@@ -220,13 +220,13 @@ No parameters.
 }
 ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `ready` | `boolean` | `true` when genesis wallet is synced and pool is populated |
-| `testUtxos` | `number` | Count of available standard UTXOs (~1000 HTR each) |
-| `leftoverUtxos` | `number` | Count of variable-size leftover UTXOs |
-| `largeUtxoAmount` | `number \| null` | HTR in the large UTXO, or `null` if none |
-| `genesisAddress` | `string \| null` | Genesis wallet address at index 0, or `null` if not ready |
+| Field             | Type             | Description                                                |
+|-------------------|------------------|------------------------------------------------------------|
+| `ready`           | `boolean`        | `true` when genesis wallet is synced and pool is populated |
+| `testUtxos`       | `number`         | Count of available standard UTXOs (~1000 HTR each)         |
+| `leftoverUtxos`   | `number`         | Count of variable-size leftover UTXOs                      |
+| `largeUtxoAmount` | `number \| null` | HTR in the large UTXO, or `null` if none                   |
+| `genesisAddress`  | `string \| null` | Genesis wallet address at index 0, or `null` if not ready  |
 
 ### Example
 

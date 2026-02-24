@@ -46,30 +46,30 @@ index.test.ts                Seed generation endpoint tests
 
 ## Environment variables
 
-| Variable | Default | Required | Purpose |
-|----------|---------|----------|---------|
-| `GENESIS_SEED_WORDS` | — | For funding | 24-word BIP39 seed for genesis wallet |
-| `HATHOR_NODE_URL` | `http://localhost:8083/v1a/` | For funding | Full node URL |
-| `PORT` | `3020` | No | Server port |
-| `SIMPLE_WALLET_CACHE_SIZE` | `10` | No | Pre-generated wallets |
-| `UTXO_SPLIT_AMOUNT` | `1000` | No | HTR per test UTXO |
-| `UTXO_SPLIT_COUNT` | `254` | No | Test UTXOs per split |
-| `REFILL_THRESHOLD` | `10` | No | Auto-refill trigger |
-| `FUND_TIMEOUT_MS` | `30000` | No | Large request queue timeout |
-| `WALLET_PASSWORD` | `test-password` | No | wallet-lib storage password |
-| `WALLET_PIN_CODE` | `123456` | No | wallet-lib signing PIN |
+| Variable                   | Default                      | Required    | Purpose                               |
+|----------------------------|------------------------------|-------------|---------------------------------------|
+| `GENESIS_SEED_WORDS`       | —                            | For funding | 24-word BIP39 seed for genesis wallet |
+| `HATHOR_NODE_URL`          | `http://localhost:8083/v1a/` | For funding | Full node URL                         |
+| `PORT`                     | `3020`                       | No          | Server port                           |
+| `SIMPLE_WALLET_CACHE_SIZE` | `10`                         | No          | Pre-generated wallets                 |
+| `UTXO_SPLIT_AMOUNT`        | `1000`                       | No          | HTR per test UTXO                     |
+| `UTXO_SPLIT_COUNT`         | `254`                        | No          | Test UTXOs per split                  |
+| `REFILL_THRESHOLD`         | `10`                         | No          | Auto-refill trigger                   |
+| `FUND_TIMEOUT_MS`          | `30000`                      | No          | Large request queue timeout           |
+| `WALLET_PASSWORD`          | `test-password`              | No          | wallet-lib storage password           |
+| `WALLET_PIN_CODE`          | `123456`                     | No          | wallet-lib signing PIN                |
 
 Seed generation endpoints work without `GENESIS_SEED_WORDS`.
 Funding endpoints return 503 until the genesis wallet is ready.
 
 ## API endpoints (quick reference)
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| `GET` | `/simpleWallet` | Generate a new simple wallet (seed + 22 addresses) |
-| `GET` | `/multisigWallet?participants=N&numSignatures=M` | Generate N-of-M multisig wallets |
-| `POST` | `/fund` | Fund a test wallet address from the UTXO pool |
-| `GET` | `/status` | Pool health: UTXO counts, readiness, genesis address |
+| Method | Path                                             | Purpose                                              |
+|--------|--------------------------------------------------|------------------------------------------------------|
+| `GET`  | `/simpleWallet`                                  | Generate a new simple wallet (seed + 22 addresses)   |
+| `GET`  | `/multisigWallet?participants=N&numSignatures=M` | Generate N-of-M multisig wallets                     |
+| `POST` | `/fund`                                          | Fund a test wallet address from the UTXO pool        |
+| `GET`  | `/status`                                        | Pool health: UTXO counts, readiness, genesis address |
 
 See `docs/API.md` for complete request/response schemas.
 See `docs/INTEGRATION-GUIDE.md` for the full workflow an external
