@@ -164,13 +164,16 @@ export function handleLive(_req: Request): Response {
 export function handleReady(_req: Request): Response {
   const readiness = getReadiness();
   const status = readiness.ready ? 200 : 503;
-  return Response.json(
-    {
+  return new Response(
+    JSONBigInt.stringify({
       ready: readiness.ready,
       readyReason: readiness.readyReason,
       ...readiness.stats,
+    }),
+    {
+      status,
+      headers: { "Content-Type": "application/json" },
     },
-    { status },
   );
 }
 

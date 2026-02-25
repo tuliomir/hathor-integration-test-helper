@@ -4,6 +4,7 @@ import { bootstrapFunding } from "./src/startup";
 import { applyWalletLibBigIntPatch } from "./src/bigint-patch";
 import { createRoutes } from "./src/app";
 import { logger } from "./src/logger";
+import { setupSignalHandlers } from "./src/signal-handlers";
 
 applyWalletLibBigIntPatch();
 initializeCache();
@@ -22,26 +23,4 @@ logger.info({
   port: config.PORT,
   baseUrl: `http://localhost:${config.PORT}`,
 });
-
-let shuttingDown = false;
-
-function setupSignalHandlers(): void {
-  const shutdown = (signal: NodeJS.Signals) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-
-    logger.info({ event: "server.shutdown_requested", signal });
-    server.stop();
-
-    setTimeout(() => {
-      logger.info({ event: "server.stopped", signal });
-      process.exit(0);
-    }, 200);
-  };
-
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-}
-
-setupSignalHandlers();
-
+setupSignalHandlers(server);
