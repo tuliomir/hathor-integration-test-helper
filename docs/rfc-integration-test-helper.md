@@ -91,7 +91,7 @@ transaction ID. No two tests ever attempt to receive funds from the same UTXO.
 
 ## Typical test workflow
 
-```
+```text
 1. Start infrastructure:  fullnode + tx-mining-service + test-helper
 2. Wait for /status to return { ready: true }
 3. For each parallel test:
@@ -126,7 +126,7 @@ and is deployed as a Docker container. It connects to a
 and a [tx-mining-service](https://github.com/HathorNetwork/tx-mining-service)
 instance for transaction PoW.
 
-```
+```text
 ┌─────────────────┐     ┌──────────────┐     ┌───────────────────┐
 │  Test Process 1  │────▶│              │────▶│  Hathor Fullnode   │
 ├─────────────────┤     │  Test Helper │     └───────────────────┘
@@ -184,7 +184,7 @@ The service maintains an in-memory pool with three buckets:
 
 ### UTXO lifecycle
 
-```
+```text
 Genesis UTXO (1B HTR)
     │
     ▼ splitUtxo()
