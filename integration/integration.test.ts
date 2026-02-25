@@ -212,8 +212,8 @@ describe("integration: hathor-test-helper", () => {
   // the UTXO pool below REFILL_THRESHOLD to trigger a background re-split.
   // Moving it earlier would starve subsequent tests of UTXOs.
   test("UTXO pool auto-refills when depleted below threshold", async () => {
-    // Query current pool size and spend until below REFILL_THRESHOLD (default 10)
-    const REFILL_THRESHOLD = 10;
+    // Query current pool size and spend until below REFILL_THRESHOLD
+    const REFILL_THRESHOLD = Number(process.env.REFILL_THRESHOLD ?? 10);
     const status = await fetch(`${HELPER_URL}/status`)
       .then((r) => r.json() as Promise<{ testUtxos: number }>);
     const toSpend = Math.max(0, status.testUtxos - REFILL_THRESHOLD + 1);
