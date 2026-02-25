@@ -35,3 +35,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Firebase
 firebase-debug.log
+
+# Implementation plans (ephemeral)
+docs/plans
