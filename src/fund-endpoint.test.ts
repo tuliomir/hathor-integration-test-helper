@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll, mock } from "bun:test";
 import type { Server } from "bun";
 import { JSONBigInt } from "@hathor/wallet-lib/lib/utils/bigint";
-import { populateFromUtxos, getPoolStats } from "./utxo-pool.service";
+import { populateFromUtxos } from "./utxo-pool.service";
 
 // Mock genesis service to simulate a ready wallet without real node
 let genesisReady = false;
@@ -15,6 +15,10 @@ mock.module("./genesis.service", () => ({
     throw new Error("Mock wallet — cannot call wallet methods");
   },
 }));
+
+import { parseFundBody } from "./parse-fund-body";
+import { handleStatus } from "./routes";
+import { isGenesisReady } from "./genesis.service";
 
 let server: Server;
 let BASE_URL: string;
@@ -34,80 +38,24 @@ beforeAll(() => {
   server = Bun.serve({
     port: 0, // OS-assigned port to avoid conflicts
     routes: {
-      "/status": {
-        GET: () => {
-          const stats = getPoolStats();
-          return new Response(JSONBigInt.stringify({
-            ready: genesisReady,
-            ...stats,
-            genesisAddress: genesisReady ? mockGenesisAddress : null,
-          }), {
-            headers: { "Content-Type": "application/json" },
-          });
-        },
-      },
+      "/status": { GET: handleStatus },
       "/fund": {
         POST: async (req) => {
-          if (!genesisReady) {
+          if (!isGenesisReady()) {
             return Response.json(
               { error: "Genesis wallet not ready" },
               { status: 503 }
             );
           }
 
-          let body: { address?: string; amount?: unknown };
-          try {
-            body = await req.json();
-          } catch {
-            return Response.json(
-              { error: "Invalid JSON body" },
-              { status: 400 }
-            );
-          }
-
-          const { address, amount: rawAmount } = body;
-
-          if (!address || typeof address !== "string" || address.trim() === "") {
-            return Response.json(
-              { error: "address is required and must be a non-empty string" },
-              { status: 400 }
-            );
-          }
-
-          let amount: bigint;
-          if (rawAmount === undefined || rawAmount === null) {
-            amount = 1000n;
-          } else if (typeof rawAmount === "number") {
-            if (!Number.isFinite(rawAmount) || rawAmount <= 0 || !Number.isInteger(rawAmount)) {
-              return Response.json(
-                { error: "amount must be a positive integer" },
-                { status: 400 }
-              );
-            }
-            console.warn(`[/fund] Received numeric amount ${rawAmount}, converting to BigInt`);
-            amount = BigInt(rawAmount);
-          } else if (typeof rawAmount === "string") {
-            const parsed = Number(rawAmount);
-            if (!Number.isFinite(parsed) || parsed <= 0 || !Number.isInteger(parsed)) {
-              return Response.json(
-                { error: "amount must be a positive integer" },
-                { status: 400 }
-              );
-            }
-            console.warn(`[/fund] Received string amount "${rawAmount}", converting to ${parsed}`);
-            amount = BigInt(parsed);
-          } else {
-            return Response.json(
-              { error: "amount must be a positive integer" },
-              { status: 400 }
-            );
-          }
+          const parsed = await parseFundBody(req);
+          if (parsed instanceof Response) return parsed;
 
           // In this test we just validate the request — actual funding
           // requires a real wallet connection
           return new Response(JSONBigInt.stringify({
             txId: "mock-tx-id",
-            amount,
+            amount: parsed.amount,
             utxoSource: "test",
           }), {
             headers: { "Content-Type": "application/json" },
