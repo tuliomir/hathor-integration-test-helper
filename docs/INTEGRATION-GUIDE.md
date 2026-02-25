@@ -73,7 +73,7 @@ meaning the genesis wallet is synced and the UTXO pool is populated.
 ## Step 1: Wait for service readiness
 
 On startup, the service syncs the genesis wallet with the full node and
-splits a large UTXO into ~254 test-sized UTXOs. This takes time.
+splits a large UTXO into ~100 test-sized UTXOs. This takes time.
 
 **Poll `/status` until `ready` is `true`:**
 
@@ -296,7 +296,7 @@ Set these environment variables on the test helper service:
 | `HATHOR_NODE_URL` | `http://localhost:8083/v1a/` | Which full node to connect to |
 | `PORT` | `3020` | Service port |
 | `UTXO_SPLIT_AMOUNT` | `1000` | HTR per test UTXO |
-| `UTXO_SPLIT_COUNT` | `254` | UTXOs per split batch |
+| `UTXO_SPLIT_COUNT` | `100` | UTXOs per split batch |
 | `REFILL_THRESHOLD` | `10` | When to trigger auto-refill |
 | `FUND_TIMEOUT_MS` | `30000` | Queue timeout for large requests |
 

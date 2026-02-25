@@ -9,7 +9,7 @@ services:
       HATHOR_NODE_URL: ${HATHOR_NODE_URL:-http://hathor-fullnode:8083/v1a/}
       PORT: 3020
       UTXO_SPLIT_AMOUNT: ${UTXO_SPLIT_AMOUNT:-1000}
-      UTXO_SPLIT_COUNT: ${UTXO_SPLIT_COUNT:-254}
+      UTXO_SPLIT_COUNT: ${UTXO_SPLIT_COUNT:-100}
       REFILL_THRESHOLD: ${REFILL_THRESHOLD:-10}
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://localhost:3020/status').then(r=>r.json()).then(s=>{if(!s.ready)process.exit(1)}).catch(()=>process.exit(1))"]

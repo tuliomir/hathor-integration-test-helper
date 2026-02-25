@@ -9,7 +9,7 @@ draws from a dedicated pre-split UTXO, so parallel tests never collide.
 1. **Seed generation** — Pre-caches BIP39 wallets (simple and multisig)
    so integration tests can instantly get a ready-to-use wallet.
 2. **UTXO pool** — On startup, connects a genesis wallet to a Hathor
-   full node and splits one large UTXO into 254 test-sized UTXOs
+   full node and splits one large UTXO into 100 test-sized UTXOs
    (default 1000 HTR each). Each `/fund` request atomically reserves
    one UTXO, builds a transaction, and sends funds to the test wallet.
 3. **Auto-refill** — When the pool runs low, the change UTXO from the
@@ -18,14 +18,17 @@ draws from a dedicated pre-split UTXO, so parallel tests never collide.
 ## Project structure
 
 ```
-index.ts                     HTTP server, route handlers
+index.ts                     HTTP server, startup logic
 src/
   config.ts                  All env vars and defaults
+  routes.ts                  Route handlers (simpleWallet, multisig, fund, status)
+  parse-fund-body.ts         /fund request validation and amount parsing
   wallet.service.ts          Seed generation (simple + multisig)
   wallet.cache.ts            Pre-generated wallet cache
   genesis.service.ts         Genesis HathorWallet lifecycle
   utxo-pool.service.ts       In-memory UTXO pool (3 buckets)
   fund.service.ts            Split + funding transaction logic
+  parse-fund-body.test.ts    Fund body parsing tests
   utxo-pool.test.ts          UTXO pool unit tests
   fund-endpoint.test.ts      /fund endpoint tests
 index.test.ts                Seed generation endpoint tests
@@ -40,7 +43,7 @@ index.test.ts                Seed generation endpoint tests
   `largeUtxo` (single large UTXO for splits/large requests),
   `leftoverUtxos` (variable-amount change). Race-condition-free because
   JS is single-threaded: `reserveUtxo()` dequeues synchronously.
-- **fund.service** — `splitUtxo()` creates 254 test UTXOs from one large
+- **fund.service** — `splitUtxo()` creates up to 100 test UTXOs from one large
   UTXO. `fundAddress()` reserves a UTXO, builds a tx with
   `TransactionTemplateBuilder`, broadcasts via `SendTransaction`.
 
@@ -53,7 +56,7 @@ index.test.ts                Seed generation endpoint tests
 | `PORT`                     | `3020`                       | No          | Server port                           |
 | `SIMPLE_WALLET_CACHE_SIZE` | `10`                         | No          | Pre-generated wallets                 |
 | `UTXO_SPLIT_AMOUNT`        | `1000`                       | No          | HTR per test UTXO                     |
-| `UTXO_SPLIT_COUNT`         | `254`                        | No          | Test UTXOs per split                  |
+| `UTXO_SPLIT_COUNT`         | `100`                        | No          | Test UTXOs per split                  |
 | `REFILL_THRESHOLD`         | `10`                         | No          | Auto-refill trigger                   |
 | `FUND_TIMEOUT_MS`          | `30000`                      | No          | Large request queue timeout           |
 | `WALLET_PASSWORD`          | `test-password`              | No          | wallet-lib storage password           |
