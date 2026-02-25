@@ -34,7 +34,17 @@ export function setupSignalHandlers(
     shuttingDown = true;
 
     logger.info({ event: "server.shutdown_requested", signal });
-    server.stop();
+    try {
+      server.stop();
+    } catch (error) {
+      logger.error({
+        event: "server.shutdown_failed",
+        signal,
+        error: String(error),
+      });
+      exitRef(1);
+      return;
+    }
 
     setTimeoutRef(() => {
       logger.info({ event: "server.stopped", signal });
