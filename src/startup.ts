@@ -61,15 +61,14 @@ async function refreshPoolFromWallet(): Promise<void> {
 /** Attempt the first UTXO split up to maxAttempts times with exponential backoff. */
 async function runInitialSplitWithRetry(maxAttempts: number): Promise<void> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const stats = getPoolStats();
-    if (stats.largeUtxoAmount === null) {
-      throw new Error("No large UTXO available for initial split");
-    }
-
-    const { utxo } = await reserveUtxo(stats.largeUtxoAmount);
-    await waitForUtxoUnlock(utxo.txId);
-
     try {
+      const stats = getPoolStats();
+      if (stats.largeUtxoAmount === null) {
+        throw new Error("No large UTXO available for initial split");
+      }
+
+      const { utxo } = await reserveUtxo(stats.largeUtxoAmount);
+      await waitForUtxoUnlock(utxo.txId);
       await splitUtxo(utxo);
       return;
     } catch (err) {
