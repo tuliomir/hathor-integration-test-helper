@@ -1,3 +1,4 @@
+/** Per-route request counter and latency accumulator. */
 type RouteMetric = {
   requests: number;
   errors: number;
@@ -23,6 +24,7 @@ function getRouteMetric(route: string): RouteMetric {
   return fresh;
 }
 
+/** Record an HTTP request for a route, incrementing count and accumulating latency. */
 export function recordHttpRequest(
   route: string,
   status: number,
@@ -36,10 +38,12 @@ export function recordHttpRequest(
   }
 }
 
+/** Increment the successful fund transaction counter. */
 export function recordFundSuccess(): void {
   fundCount += 1;
 }
 
+/** Record a UTXO split attempt, incrementing successes or failures. */
 export function recordSplit(success: boolean): void {
   if (success) {
     splitCount += 1;
@@ -48,10 +52,12 @@ export function recordSplit(success: boolean): void {
   splitFailures += 1;
 }
 
+/** Increment the stale-UTXO rescan counter. */
 export function recordRescan(): void {
   staleUtxoRescans += 1;
 }
 
+/** Return a point-in-time snapshot of all collected metrics. */
 export function getMetricsSnapshot() {
   const routes: Record<string, { requests: number; errors: number; avgLatencyMs: number }> = {};
 

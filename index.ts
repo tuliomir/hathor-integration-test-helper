@@ -1,3 +1,7 @@
+/**
+ * Entry point: initializes the wallet cache, bootstraps the genesis
+ * wallet and UTXO pool, then starts the HTTP server on the configured port.
+ */
 import { config } from "./src/config";
 import { initializeCache } from "./src/wallet.cache";
 import { bootstrapFunding } from "./src/startup";

@@ -1,5 +1,6 @@
 import { config } from "./config";
 
+/** Detect the parallel worker index from Bun, Jest, or CI environment variables. */
 function inferWorkerId(): number {
   const fromBun = process.env.BUN_WORKER_ID;
   const fromNode = process.env.JEST_WORKER_ID;
@@ -34,6 +35,10 @@ export function buildTestPortCandidates(
   return candidates;
 }
 
+/**
+ * Start a Bun.serve() instance for tests, trying an ephemeral port first
+ * then falling back to deterministic per-worker ports.
+ */
 export function startTestServer(
   options: Record<string, unknown>,
 ): ReturnType<typeof Bun.serve> {

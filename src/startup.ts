@@ -14,8 +14,10 @@ import { splitUtxo } from "./fund.service";
 import { config } from "./config";
 import { logger } from "./logger";
 
+/** Lifecycle phases of the funding subsystem bootstrap. */
 type StartupPhase = "idle" | "initializing" | "ready" | "disabled" | "degraded";
 
+/** Externally visible startup state exposed by GET /status. */
 interface StartupState {
   phase: StartupPhase;
   lastError: string | null;
@@ -30,16 +32,19 @@ const startupState: StartupState = {
 
 let bootPromise: Promise<void> | null = null;
 
+/** Transition to a new startup phase, recording the timestamp. */
 function setStartupState(phase: StartupPhase, lastError: string | null): void {
   startupState.phase = phase;
   startupState.lastError = lastError;
   startupState.lastUpdatedAt = new Date().toISOString();
 }
 
+/** Return a shallow copy of the current startup state (safe to expose). */
 export function getStartupState() {
   return { ...startupState };
 }
 
+/** Re-query wallet-lib for available UTXOs and repopulate the pool from scratch. */
 async function refreshPoolFromWallet(): Promise<void> {
   const wallet = getGenesisWallet();
   const utxos: Array<{ txId: string; index: number; value: bigint }> = [];
@@ -53,6 +58,7 @@ async function refreshPoolFromWallet(): Promise<void> {
   populateFromUtxos(utxos);
 }
 
+/** Attempt the first UTXO split up to maxAttempts times with exponential backoff. */
 async function runInitialSplitWithRetry(maxAttempts: number): Promise<void> {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const stats = getPoolStats();

@@ -1,14 +1,17 @@
 import { config } from "./config";
 import { logger } from "./logger";
 
+/** An unspent transaction output identified by txId and output index. */
 export interface Utxo {
   txId: string;
   index: number;
   amount: bigint;
 }
 
+/** Which pool bucket the reserved UTXO was drawn from. */
 export type UtxoSource = "test" | "large" | "leftover";
 
+/** A UTXO reserved for a funding transaction, tagged with its source bucket. */
 export interface ReservedUtxo {
   utxo: Utxo;
   source: UtxoSource;
@@ -218,10 +221,12 @@ export function setLargeUtxo(utxo: Utxo): void {
   largeUtxo = utxo;
 }
 
+/** True when the test-sized pool drops below the configured refill threshold. */
 export function needsRefill(): boolean {
   return testUtxos.length < config.REFILL_THRESHOLD;
 }
 
+/** Return current UTXO counts across all three pool buckets. */
 export function getPoolStats() {
   return {
     testUtxos: testUtxos.length,

@@ -14,6 +14,7 @@ import { getFundingLifecycleState } from "./fund.service";
 
 let fundSeq = 0;
 
+/** GET /simpleWallet — return a pre-cached BIP39 wallet with 22 derived addresses. */
 export function handleSimpleWallet(req: Request): Response {
   const start = performance.now();
   const wallet = getSimpleWalletFromCache();
@@ -21,6 +22,7 @@ export function handleSimpleWallet(req: Request): Response {
   return Response.json({ ...wallet, genTime });
 }
 
+/** GET /multisigWallet — generate N-of-M multisig wallets from query params. */
 export function handleMultisigWallet(req: Request): Response {
   const start = performance.now();
   const url = new URL(req.url);
@@ -68,6 +70,7 @@ export function handleMultisigWallet(req: Request): Response {
   return Response.json({ wallets, genTime });
 }
 
+/** POST /fund — reserve a UTXO and send funds to the requested address. */
 export async function handleFund(req: Request): Promise<Response> {
   if (!isGenesisReady()) {
     return jsonError(503, "GENESIS_NOT_READY", "Genesis wallet not ready");
@@ -106,6 +109,7 @@ export async function handleFund(req: Request): Promise<Response> {
   }
 }
 
+/** Compute readiness based on genesis wallet state and UTXO pool availability. */
 function getReadiness() {
   const stats = getPoolStats();
 
@@ -140,6 +144,7 @@ function getReadiness() {
   };
 }
 
+/** GET /status — full operational status: pool stats, startup phase, funding lifecycle. */
 export function handleStatus(req: Request): Response {
   const readiness = getReadiness();
   const startup = getStartupState();
@@ -157,10 +162,12 @@ export function handleStatus(req: Request): Response {
   });
 }
 
+/** GET /live — liveness probe (always 200). */
 export function handleLive(_req: Request): Response {
   return Response.json({ live: true });
 }
 
+/** GET /ready — readiness probe (200 when ready, 503 otherwise). */
 export function handleReady(_req: Request): Response {
   const readiness = getReadiness();
   const status = readiness.ready ? 200 : 503;
@@ -177,6 +184,7 @@ export function handleReady(_req: Request): Response {
   );
 }
 
+/** GET /metrics — JSON snapshot of request counts, latencies, and pool operations. */
 export function handleMetrics(_req: Request): Response {
   return Response.json(getMetricsSnapshot());
 }

@@ -1,5 +1,7 @@
+/** Severity levels supported by the structured logger. */
 type LogLevel = "info" | "warn" | "error";
 
+/** Structured log entry. Every entry must include an `event` name. */
 interface LogPayload {
   event: string;
   requestId?: string;
@@ -24,6 +26,10 @@ function write(level: LogLevel, payload: LogPayload): void {
   console.log(entry);
 }
 
+/**
+ * Structured JSON logger. Writes one JSON line per entry to stdout/stderr.
+ * All entries include `ts` (ISO timestamp) and `level`.
+ */
 export const logger = {
   info(payload: LogPayload): void {
     write("info", payload);

@@ -11,8 +11,13 @@ import { ensureRequestId, jsonError, withRequestIdHeader } from "./http";
 import { logger } from "./logger";
 import { recordHttpRequest } from "./metrics";
 
+/** A route handler that returns a Response, sync or async. */
 type Handler = (req: Request) => Response | Promise<Response>;
 
+/**
+ * Wrap a route handler with request-id propagation, latency tracking,
+ * structured logging, and catch-all error handling.
+ */
 function withObservability(route: string, handler: Handler): Handler {
   return async (req: Request) => {
     const requestId = ensureRequestId(req);
@@ -51,6 +56,7 @@ function withObservability(route: string, handler: Handler): Handler {
   };
 }
 
+/** Build the route table for Bun.serve(), wrapping each handler with observability. */
 export function createRoutes() {
   return {
     "/simpleWallet": { GET: withObservability("/simpleWallet", handleSimpleWallet) },

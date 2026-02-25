@@ -26,6 +26,7 @@ let lastSplitError: string | null = null;
 let lastRescanAt: string | null = null;
 let lastRescanError: string | null = null;
 
+/** Snapshot of the funding subsystem's background operations. */
 export interface FundingLifecycleState {
   splitInProgress: boolean;
   rescanInProgress: boolean;
@@ -36,6 +37,7 @@ export interface FundingLifecycleState {
   lastRescanError: string | null;
 }
 
+/** Return a point-in-time snapshot of split, rescan, and refill states. */
 export function getFundingLifecycleState(): FundingLifecycleState {
   return {
     splitInProgress,
@@ -160,6 +162,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
   }
 }
 
+/** Result of a successful fund transaction. */
 export interface FundResult {
   txId: string;
   amount: bigint;
@@ -224,6 +227,7 @@ export async function rescanUtxoPool(): Promise<void> {
   }
 }
 
+/** Check whether an error indicates the UTXO was already spent externally. */
 function isStaleUtxoError(err: unknown): boolean {
   return err instanceof Error && err.message.includes("already been spent");
 }
@@ -246,6 +250,7 @@ export async function fundAddress(
   return attemptFund(address, amount, 1);
 }
 
+/** Internal: reserve a UTXO, build and send the tx, retrying once on stale-UTXO errors. */
 async function attemptFund(
   address: string,
   amount: bigint,
