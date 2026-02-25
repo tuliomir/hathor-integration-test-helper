@@ -9,11 +9,20 @@ interface LogPayload {
 }
 
 function write(level: LogLevel, payload: LogPayload): void {
-  const entry = JSON.stringify({
-    ts: new Date().toISOString(),
-    level,
-    ...payload,
-  });
+  let entry: string;
+  try {
+    entry = JSON.stringify(
+      { ts: new Date().toISOString(), level, ...payload },
+      (_k, v) => (typeof v === "bigint" ? v.toString() : v),
+    );
+  } catch {
+    entry = JSON.stringify({
+      ts: new Date().toISOString(),
+      level,
+      event: "logger.serialization_failed",
+      originalEvent: payload.event,
+    });
+  }
 
   if (level === "error") {
     console.error(entry);
