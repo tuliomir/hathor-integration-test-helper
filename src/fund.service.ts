@@ -60,6 +60,7 @@ export function getFundingLifecycleState(): FundingLifecycleState {
 export async function splitUtxo(utxo: Utxo): Promise<void> {
   if (splitInProgress) {
     logger.info({ event: "split.skipped_already_in_progress" });
+    returnChange(utxo);
     return;
   }
   splitInProgress = true;
