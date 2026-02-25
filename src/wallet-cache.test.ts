@@ -4,11 +4,12 @@ import {
   getCacheSize,
   initializeCache,
 } from "./wallet.cache";
+import { config } from "./config";
 
 describe("wallet.cache", () => {
   test("initializeCache fills to configured size", () => {
     initializeCache();
-    expect(getCacheSize()).toBeGreaterThan(0);
+    expect(getCacheSize()).toBe(config.SIMPLE_WALLET_CACHE_SIZE);
   });
 
   test("getSimpleWalletFromCache returns a valid wallet", () => {
