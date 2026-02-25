@@ -258,12 +258,12 @@ calling `sendTransaction` on the same genesis wallet simultaneously
 would compete for the same UTXO, causing race conditions.
 
 **How it prevents races:** On startup, the genesis wallet's balance is
-split into ~254 separate UTXOs. Each `/fund` call atomically removes
+split into ~100 separate UTXOs. Each `/fund` call atomically removes
 one UTXO from the in-memory pool before building a transaction. Since
 JavaScript is single-threaded, the dequeue operation completes before
 any other request handler runs — no locks needed.
 
-**Capacity:** Each split batch creates up to 254 test UTXOs. When the
+**Capacity:** Each split batch creates up to 100 test UTXOs. When the
 pool drops below the refill threshold (default 10), the large change
 UTXO is automatically re-split into another batch. This continues
 until the genesis wallet's total balance is exhausted.
