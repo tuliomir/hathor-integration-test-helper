@@ -184,6 +184,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     { min: 1, max: 20_000 },
   );
 
+  const portRangeEnd = TEST_PORT_FALLBACK_START + TEST_PORT_FALLBACK_SPAN - 1;
+  if (portRangeEnd > 65_535) {
+    issues.push(
+      `TEST_PORT_FALLBACK_START + TEST_PORT_FALLBACK_SPAN - 1 must be <= 65535, got ${portRangeEnd}`,
+    );
+  }
+
   if (REFILL_THRESHOLD >= UTXO_SPLIT_COUNT) {
     issues.push(
       `REFILL_THRESHOLD (${REFILL_THRESHOLD}) must be < UTXO_SPLIT_COUNT (${UTXO_SPLIT_COUNT})`,
