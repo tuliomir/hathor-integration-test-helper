@@ -1,49 +1,228 @@
 /**
- * Configuration for the Hathor Integration Test Helper
+ * Runtime configuration for the Hathor Integration Test Helper.
+ *
+ * We validate all inputs at startup and fail fast with actionable errors
+ * so CI jobs don't fail later with hard-to-debug runtime exceptions.
  */
+export interface AppConfig {
+  SIMPLE_WALLET_CACHE_SIZE: number;
+  PORT: number;
+  NETWORK: "testnet";
+  ADDRESS_COUNT: number;
+  GENESIS_SEED_WORDS?: string;
+  HATHOR_NODE_URL: string;
+  TX_MINING_URL: string;
+  TX_MIN_WEIGHT?: number;
+  UTXO_SPLIT_AMOUNT: bigint;
+  UTXO_SPLIT_COUNT: number;
+  REFILL_THRESHOLD: number;
+  FUND_TIMEOUT_MS: number;
+  MAX_REQUEST_BODY_BYTES: number;
+  WALLET_PASSWORD: string;
+  WALLET_PIN_CODE: string;
+  TEST_PORT_FALLBACK_START: number;
+  TEST_PORT_FALLBACK_SPAN: number;
+}
 
-export const config = {
-  /** Number of simple wallets to pre-generate and keep in cache */
-  SIMPLE_WALLET_CACHE_SIZE: parseInt(process.env.SIMPLE_WALLET_CACHE_SIZE || "10", 10),
+export class ConfigError extends Error {
+  constructor(public readonly issues: string[]) {
+    super(
+      `Invalid configuration:\n${issues.map((issue) => `- ${issue}`).join("\n")}`
+    );
+    this.name = "ConfigError";
+  }
+}
 
-  /** Server port */
-  PORT: parseInt(process.env.PORT || "3020", 10),
+interface IntConstraint {
+  min?: number;
+  max?: number;
+}
 
-  /** Network to use for address generation */
-  NETWORK: "testnet" as const,
+interface BigIntConstraint {
+  min?: bigint;
+  max?: bigint;
+}
 
-  /** Number of addresses to derive per wallet */
-  ADDRESS_COUNT: 22,
+function parseIntEnv(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: string,
+  issues: string[],
+  constraints: IntConstraint = {},
+): number {
+  const raw = env[key] ?? fallback;
+  if (!/^-?\d+$/.test(raw)) {
+    issues.push(`${key} must be an integer, got "${raw}"`);
+    return Number.NaN;
+  }
 
-  // --- Genesis wallet & UTXO pool ---
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed)) {
+    issues.push(`${key} must be a safe integer, got "${raw}"`);
+    return Number.NaN;
+  }
 
-  /** 24-word BIP39 seed for the genesis (funding) wallet */
-  GENESIS_SEED_WORDS: process.env.GENESIS_SEED_WORDS as string | undefined,
+  if (constraints.min !== undefined && parsed < constraints.min) {
+    issues.push(`${key} must be >= ${constraints.min}, got ${parsed}`);
+  }
+  if (constraints.max !== undefined && parsed > constraints.max) {
+    issues.push(`${key} must be <= ${constraints.max}, got ${parsed}`);
+  }
 
-  /** Full node URL (wallet-lib Connection server) */
-  HATHOR_NODE_URL: process.env.HATHOR_NODE_URL || "http://localhost:8083/v1a/",
+  return parsed;
+}
 
-  /** TX mining service URL for wallet-lib to delegate PoW */
-  TX_MINING_URL: process.env.TX_MINING_URL || "http://localhost:8035/",
+function parseBigIntEnv(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: string,
+  issues: string[],
+  constraints: BigIntConstraint = {},
+): bigint {
+  const raw = env[key] ?? fallback;
+  if (!/^-?\d+$/.test(raw)) {
+    issues.push(`${key} must be an integer string, got "${raw}"`);
+    return 0n;
+  }
 
-  /** Override wallet-lib's hardcoded txMinWeight (14) for private testnets */
-  TX_MIN_WEIGHT: process.env.TX_MIN_WEIGHT ? parseInt(process.env.TX_MIN_WEIGHT, 10) : undefined,
+  const parsed = BigInt(raw);
+  if (constraints.min !== undefined && parsed < constraints.min) {
+    issues.push(`${key} must be >= ${constraints.min}, got ${parsed}`);
+  }
+  if (constraints.max !== undefined && parsed > constraints.max) {
+    issues.push(`${key} must be <= ${constraints.max}, got ${parsed}`);
+  }
 
-  /** HTR amount per test UTXO (integer, no decimals) */
-  UTXO_SPLIT_AMOUNT: BigInt(process.env.UTXO_SPLIT_AMOUNT || "1000"),
+  return parsed;
+}
 
-  /** Number of test UTXOs per split batch (max 254 outputs minus change) */
-  UTXO_SPLIT_COUNT: parseInt(process.env.UTXO_SPLIT_COUNT || "100", 10),
+function parseOptionalIntEnv(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  issues: string[],
+  constraints: IntConstraint = {},
+): number | undefined {
+  if (env[key] === undefined || env[key] === "") {
+    return undefined;
+  }
+  return parseIntEnv(env, key, env[key]!, issues, constraints);
+}
 
-  /** Trigger refill when testUtxos pool drops below this count */
-  REFILL_THRESHOLD: parseInt(process.env.REFILL_THRESHOLD || "10", 10),
+function parseOptionalTrimmedString(
+  env: NodeJS.ProcessEnv,
+  key: string,
+): string | undefined {
+  const value = env[key]?.trim();
+  return value ? value : undefined;
+}
 
-  /** Timeout in ms for queued large-UTXO requests */
-  FUND_TIMEOUT_MS: parseInt(process.env.FUND_TIMEOUT_MS || "30000", 10),
+export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
+  const issues: string[] = [];
 
-  /** Password for wallet-lib storage encryption */
-  WALLET_PASSWORD: process.env.WALLET_PASSWORD || "test-password",
+  const SIMPLE_WALLET_CACHE_SIZE = parseIntEnv(
+    env,
+    "SIMPLE_WALLET_CACHE_SIZE",
+    "10",
+    issues,
+    { min: 1, max: 10_000 },
+  );
+  const PORT = parseIntEnv(env, "PORT", "3020", issues, {
+    min: 1,
+    max: 65_535,
+  });
+  const UTXO_SPLIT_AMOUNT = parseBigIntEnv(
+    env,
+    "UTXO_SPLIT_AMOUNT",
+    "1000",
+    issues,
+    { min: 1n },
+  );
+  const UTXO_SPLIT_COUNT = parseIntEnv(
+    env,
+    "UTXO_SPLIT_COUNT",
+    "100",
+    issues,
+    { min: 1, max: 254 },
+  );
+  const REFILL_THRESHOLD = parseIntEnv(
+    env,
+    "REFILL_THRESHOLD",
+    "10",
+    issues,
+    { min: 0 },
+  );
+  const FUND_TIMEOUT_MS = parseIntEnv(
+    env,
+    "FUND_TIMEOUT_MS",
+    "30000",
+    issues,
+    { min: 1000, max: 300_000 },
+  );
+  const MAX_REQUEST_BODY_BYTES = parseIntEnv(
+    env,
+    "MAX_REQUEST_BODY_BYTES",
+    "16384",
+    issues,
+    { min: 1024, max: 1_048_576 },
+  );
+  const TX_MIN_WEIGHT = parseOptionalIntEnv(env, "TX_MIN_WEIGHT", issues, {
+    min: 1,
+    max: 20,
+  });
+  const TEST_PORT_FALLBACK_START = parseIntEnv(
+    env,
+    "TEST_PORT_FALLBACK_START",
+    "13020",
+    issues,
+    { min: 1025, max: 65_535 },
+  );
+  const TEST_PORT_FALLBACK_SPAN = parseIntEnv(
+    env,
+    "TEST_PORT_FALLBACK_SPAN",
+    "1000",
+    issues,
+    { min: 1, max: 20_000 },
+  );
 
-  /** PIN code for signing transactions */
-  WALLET_PIN_CODE: process.env.WALLET_PIN_CODE || "123456",
-};
+  if (REFILL_THRESHOLD >= UTXO_SPLIT_COUNT) {
+    issues.push(
+      `REFILL_THRESHOLD (${REFILL_THRESHOLD}) must be < UTXO_SPLIT_COUNT (${UTXO_SPLIT_COUNT})`,
+    );
+  }
+
+  const HATHOR_NODE_URL = (env.HATHOR_NODE_URL || "http://localhost:8083/v1a/").trim();
+  const TX_MINING_URL = (env.TX_MINING_URL || "http://localhost:8035/").trim();
+
+  if (!HATHOR_NODE_URL) {
+    issues.push("HATHOR_NODE_URL must not be empty");
+  }
+  if (!TX_MINING_URL) {
+    issues.push("TX_MINING_URL must not be empty");
+  }
+
+  if (issues.length > 0) {
+    throw new ConfigError(issues);
+  }
+
+  return {
+    SIMPLE_WALLET_CACHE_SIZE,
+    PORT,
+    NETWORK: "testnet",
+    ADDRESS_COUNT: 22,
+    GENESIS_SEED_WORDS: parseOptionalTrimmedString(env, "GENESIS_SEED_WORDS"),
+    HATHOR_NODE_URL,
+    TX_MINING_URL,
+    TX_MIN_WEIGHT,
+    UTXO_SPLIT_AMOUNT,
+    UTXO_SPLIT_COUNT,
+    REFILL_THRESHOLD,
+    FUND_TIMEOUT_MS,
+    MAX_REQUEST_BODY_BYTES,
+    WALLET_PASSWORD: env.WALLET_PASSWORD || "test-password",
+    WALLET_PIN_CODE: env.WALLET_PIN_CODE || "123456",
+    TEST_PORT_FALLBACK_START,
+    TEST_PORT_FALLBACK_SPAN,
+  };
+}
+
+export const config: Readonly<AppConfig> = Object.freeze(loadConfig(process.env));

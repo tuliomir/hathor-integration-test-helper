@@ -11,11 +11,42 @@ import {
   populateFromUtxos,
   getPoolStats,
   type Utxo,
+  type UtxoSource,
 } from "./utxo-pool.service";
 import { config } from "./config";
+import { logger } from "./logger";
+import { recordRescan, recordSplit } from "./metrics";
 
 let splitInProgress = false;
 let rescanInProgress: Promise<void> | null = null;
+let backgroundRefillTimer: ReturnType<typeof setTimeout> | null = null;
+
+let lastSplitAt: string | null = null;
+let lastSplitError: string | null = null;
+let lastRescanAt: string | null = null;
+let lastRescanError: string | null = null;
+
+export interface FundingLifecycleState {
+  splitInProgress: boolean;
+  rescanInProgress: boolean;
+  refillScheduled: boolean;
+  lastSplitAt: string | null;
+  lastSplitError: string | null;
+  lastRescanAt: string | null;
+  lastRescanError: string | null;
+}
+
+export function getFundingLifecycleState(): FundingLifecycleState {
+  return {
+    splitInProgress,
+    rescanInProgress: rescanInProgress !== null,
+    refillScheduled: backgroundRefillTimer !== null,
+    lastSplitAt,
+    lastSplitError,
+    lastRescanAt,
+    lastRescanError,
+  };
+}
 
 /**
  * Split a large UTXO into many test-sized UTXOs.
@@ -26,7 +57,7 @@ let rescanInProgress: Promise<void> | null = null;
  */
 export async function splitUtxo(utxo: Utxo): Promise<void> {
   if (splitInProgress) {
-    console.log("[fund] Split already in progress, skipping");
+    logger.info({ event: "split.skipped_already_in_progress" });
     return;
   }
   splitInProgress = true;
@@ -36,20 +67,30 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     const genesisAddr = getGenesisAddress();
     const splitAmount = config.UTXO_SPLIT_AMOUNT;
 
-    // Calculate how many test UTXOs we can create
     const maxOutputs = Math.min(
       config.UTXO_SPLIT_COUNT,
-      Number(utxo.amount / splitAmount) - 1 // Reserve room for change
+      Number(utxo.amount / splitAmount) - 1,
     );
 
     if (maxOutputs < 1) {
-      console.log("[fund] UTXO too small to split");
-      // Return it as a leftover
+      logger.warn({
+        event: "split.skipped_small_utxo",
+        txId: utxo.txId,
+        index: utxo.index,
+        amount: utxo.amount.toString(),
+      });
       returnChange(utxo);
       return;
     }
 
-    console.log(`[fund] Splitting UTXO ${utxo.txId}:${utxo.index} (${utxo.amount}) into ${maxOutputs} × ${splitAmount}`);
+    logger.info({
+      event: "split.started",
+      txId: utxo.txId,
+      index: utxo.index,
+      amount: utxo.amount.toString(),
+      maxOutputs,
+      splitAmount: splitAmount.toString(),
+    });
 
     const builder = TransactionTemplateBuilder.new()
       .addSetVarAction({ name: "addr", value: genesisAddr })
@@ -80,9 +121,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     await sendTx.runFromMining();
 
     const txId = tx.hash!;
-    console.log(`[fund] Split tx: ${txId}`);
 
-    // Collect test UTXOs from outputs 0..(maxOutputs-1)
     const newTestUtxos: Utxo[] = [];
     for (let i = 0; i < maxOutputs; i++) {
       newTestUtxos.push({
@@ -93,7 +132,6 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
     }
     addTestUtxos(newTestUtxos);
 
-    // Change output is the last one (if it exists)
     if (tx.outputs.length > maxOutputs) {
       const changeOutput = tx.outputs[maxOutputs]!;
       const changeAmount = BigInt(changeOutput.value);
@@ -102,13 +140,25 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
       }
     }
 
-    console.log(`[fund] Split complete: ${newTestUtxos.length} test UTXOs created`);
+    lastSplitAt = new Date().toISOString();
+    lastSplitError = null;
+    recordSplit(true);
+
+    logger.info({
+      event: "split.completed",
+      txId,
+      createdUtxos: newTestUtxos.length,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown split error";
+    lastSplitError = message;
+    recordSplit(false);
+    logger.error({ event: "split.failed", error: message });
+    throw err;
   } finally {
     splitInProgress = false;
   }
 }
-
-export type UtxoSource = "test" | "large" | "leftover";
 
 export interface FundResult {
   txId: string;
@@ -128,10 +178,9 @@ export async function rescanUtxoPool(): Promise<void> {
   if (rescanInProgress) return rescanInProgress;
 
   rescanInProgress = (async () => {
-    // Brief delay so the websocket can deliver any recent external tx
     await new Promise((r) => setTimeout(r, 1_000));
 
-    console.log("[fund] Rescanning wallet UTXOs...");
+    logger.info({ event: "rescan.started" });
     const wallet = getGenesisWallet();
 
     const utxos: Array<{ txId: string; index: number; value: bigint }> = [];
@@ -144,20 +193,29 @@ export async function rescanUtxoPool(): Promise<void> {
     }
 
     populateFromUtxos(utxos);
+    recordRescan();
+    lastRescanAt = new Date().toISOString();
+    lastRescanError = null;
 
     const stats = getPoolStats();
-    console.log(
-      `[fund] Rescan complete: ${stats.testUtxos} test, ` +
-      `${stats.largeUtxoAmount ?? 0} large, ${stats.leftoverUtxos} leftover`
-    );
+    logger.info({
+      event: "rescan.completed",
+      testUtxos: stats.testUtxos,
+      leftoverUtxos: stats.leftoverUtxos,
+      largeUtxoAmount: stats.largeUtxoAmount?.toString() ?? null,
+    });
 
-    // If the external spend consumed all test UTXOs, re-split
     if (stats.testUtxos === 0 && stats.largeUtxoAmount !== null) {
-      console.log("[fund] No test UTXOs after rescan, performing split...");
-      const largeUtxo = await reserveUtxo(stats.largeUtxoAmount);
+      logger.info({ event: "rescan.trigger_split_after_empty_pool" });
+      const { utxo: largeUtxo } = await reserveUtxo(stats.largeUtxoAmount);
       await splitUtxo(largeUtxo);
     }
-  })();
+  })().catch((err) => {
+    const message = err instanceof Error ? err.message : "Unknown rescan error";
+    lastRescanError = message;
+    logger.error({ event: "rescan.failed", error: message });
+    throw err;
+  });
 
   try {
     await rescanInProgress;
@@ -178,14 +236,14 @@ function isStaleUtxoError(err: unknown): boolean {
  */
 export async function fundAddress(
   address: string,
-  amount: bigint
+  amount: bigint,
 ): Promise<FundResult> {
   if (rescanInProgress) {
-    console.log("[fund] Waiting for UTXO pool rescan to complete...");
+    logger.info({ event: "fund.waiting_for_rescan" });
     await rescanInProgress;
   }
 
-  return attemptFund(address, amount, /* retriesLeft */ 1);
+  return attemptFund(address, amount, 1);
 }
 
 async function attemptFund(
@@ -193,15 +251,7 @@ async function attemptFund(
   amount: bigint,
   retriesLeft: number,
 ): Promise<FundResult> {
-  const utxo = await reserveUtxo(amount);
-
-  // Determine source for response metadata
-  const utxoSource: UtxoSource =
-    utxo.amount > config.UTXO_SPLIT_AMOUNT * 11n / 10n
-      ? "large"
-      : utxo.amount >= config.UTXO_SPLIT_AMOUNT * 9n / 10n
-        ? "test"
-        : "leftover";
+  const { utxo, source: utxoSource } = await reserveUtxo(amount);
 
   const wallet = getGenesisWallet();
   const genesisAddr = getGenesisAddress();
@@ -234,10 +284,12 @@ async function attemptFund(
     await sendTx.runFromMining();
   } catch (err) {
     if (retriesLeft > 0 && isStaleUtxoError(err)) {
-      console.warn(
-        `[fund] UTXO ${utxo.txId}:${utxo.index} was spent externally, ` +
-        `rescanning pool and retrying...`
-      );
+      logger.warn({
+        event: "fund.stale_utxo",
+        txId: utxo.txId,
+        index: utxo.index,
+        retriesLeft,
+      });
       await rescanUtxoPool();
       return attemptFund(address, amount, retriesLeft - 1);
     }
@@ -246,7 +298,6 @@ async function attemptFund(
 
   const txId = tx.hash!;
 
-  // Return change UTXO to pool (output at index 1 if it exists)
   if (tx.outputs.length > 1) {
     const changeOutput = tx.outputs[1]!;
     const changeAmount = BigInt(changeOutput.value);
@@ -255,7 +306,6 @@ async function attemptFund(
     }
   }
 
-  // Auto-refill if pool is running low
   if (needsRefill()) {
     triggerBackgroundRefill();
   }
@@ -271,16 +321,24 @@ async function attemptFund(
  * the fund transaction that just triggered this refill.
  */
 function triggerBackgroundRefill(): void {
-  setTimeout(() => {
+  if (backgroundRefillTimer !== null) {
+    return;
+  }
+
+  backgroundRefillTimer = setTimeout(() => {
+    backgroundRefillTimer = null;
     const stats = getPoolStats();
-    if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2n) {
-      reserveUtxo(stats.largeUtxoAmount).then((utxo) => {
-        splitUtxo(utxo).catch((err) =>
-          console.error("[fund] Background refill failed:", err)
-        );
-      }).catch(() => {
-        // No large UTXO available, skip refill
-      });
+
+    if (!stats.largeUtxoAmount || stats.largeUtxoAmount <= config.UTXO_SPLIT_AMOUNT * 2n) {
+      return;
     }
+
+    reserveUtxo(stats.largeUtxoAmount)
+      .then(({ utxo }) => splitUtxo(utxo))
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : "Unknown refill error";
+        logger.error({ event: "refill.failed", error: message });
+      });
   }, 1_500);
 }
+

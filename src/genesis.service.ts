@@ -3,6 +3,7 @@ import WalletConnection from "@hathor/wallet-lib/lib/new/connection";
 import walletLibConfig from "@hathor/wallet-lib/lib/config";
 import { TX_WEIGHT_CONSTANTS } from "@hathor/wallet-lib/lib/constants";
 import { config } from "./config";
+import { logger } from "./logger";
 
 let wallet: InstanceType<typeof HathorWallet> | null = null;
 let genesisAddress: string | null = null;
@@ -16,14 +17,17 @@ const SYNC_CHECK_INTERVAL = 500;
  */
 export async function initGenesisWallet(): Promise<void> {
   if (!config.GENESIS_SEED_WORDS) {
-    console.log("[genesis] GENESIS_SEED_WORDS not set — /fund routes disabled");
+    logger.info({
+      event: "genesis.disabled",
+      reason: "GENESIS_SEED_WORDS not configured",
+    });
     return;
   }
 
-  console.log("[genesis] Starting genesis wallet...");
+  logger.info({ event: "genesis.starting" });
 
   walletLibConfig.setTxMiningUrl(config.TX_MINING_URL);
-  console.log(`[genesis] TX mining service: ${config.TX_MINING_URL}`);
+  logger.info({ event: "genesis.tx_mining_url", txMiningUrl: config.TX_MINING_URL });
 
   // On private testnets with --test-mode-tx-weight, the fullnode accepts
   // weight=1. Wallet-lib hardcodes txMinWeight=14, coefficient=1.6, k=100
@@ -34,7 +38,10 @@ export async function initGenesisWallet(): Promise<void> {
     TX_WEIGHT_CONSTANTS.txMinWeight = config.TX_MIN_WEIGHT;
     TX_WEIGHT_CONSTANTS.txWeightCoefficient = 0;
     TX_WEIGHT_CONSTANTS.txMinWeightK = 0;
-    console.log(`[genesis] TX weight constants overridden (minWeight=${config.TX_MIN_WEIGHT})`);
+    logger.info({
+      event: "genesis.tx_weight_overridden",
+      txMinWeight: config.TX_MIN_WEIGHT,
+    });
   }
 
   const connection = new WalletConnection({
@@ -50,7 +57,7 @@ export async function initGenesisWallet(): Promise<void> {
   });
 
   await wallet.start();
-  console.log("[genesis] Wallet started, waiting for sync...");
+  logger.info({ event: "genesis.wallet_started_waiting_sync" });
 
   // Poll until ready
   await new Promise<void>((resolve) => {
@@ -66,7 +73,7 @@ export async function initGenesisWallet(): Promise<void> {
 
   genesisAddress = await wallet.getAddressAtIndex(0);
   ready = true;
-  console.log(`[genesis] Ready — address[0]: ${genesisAddress}`);
+  logger.info({ event: "genesis.ready", genesisAddress });
 }
 
 export function getGenesisWallet(): InstanceType<typeof HathorWallet> {
@@ -116,7 +123,10 @@ export async function waitForUtxoUnlock(txId: string): Promise<void> {
   const blockHeight = tx?.height;
   if (blockHeight == null) {
     // Not a block or height unknown — can't compute lock, skip.
-    console.log(`[genesis] Cannot determine block height for ${txId}, skipping lock wait`);
+    logger.warn({
+      event: "genesis.reward_lock_unknown_block_height",
+      txId,
+    });
     return;
   }
 
@@ -128,11 +138,15 @@ export async function waitForUtxoUnlock(txId: string): Promise<void> {
   }
 
   const blocksNeeded = unlockHeight - currentHeight;
-  console.log(
-    `[genesis] UTXO ${txId} is reward-locked ` +
-    `(block ${blockHeight} + ${rewardLock} lock = unlocks at height ${unlockHeight}, ` +
-    `current height ${currentHeight}, ${blocksNeeded} blocks to go)`
-  );
+  logger.info({
+    event: "genesis.reward_lock_waiting",
+    txId,
+    blockHeight,
+    rewardLock,
+    unlockHeight,
+    currentHeight,
+    blocksNeeded,
+  });
 
   const timeout = 600_000; // 10 minutes safety net
   const start = Date.now();
@@ -147,5 +161,10 @@ export async function waitForUtxoUnlock(txId: string): Promise<void> {
     currentHeight = await storage.getCurrentHeight();
   }
 
-  console.log(`[genesis] UTXO unlocked (height ${currentHeight} >= ${unlockHeight})`);
+  logger.info({
+    event: "genesis.reward_lock_unlocked",
+    txId,
+    currentHeight,
+    unlockHeight,
+  });
 }

@@ -1,5 +1,6 @@
 import { generateSimpleWallet, type SimpleWallet } from "./wallet.service";
 import { config } from "./config";
+import { logger } from "./logger";
 
 /** Cache of pre-generated simple wallets */
 const simpleWalletCache: SimpleWallet[] = [];
@@ -67,9 +68,16 @@ export function getCacheSize(): number {
  * Initialize the cache on startup
  */
 export function initializeCache(): void {
-  console.log(`Pre-generating ${config.SIMPLE_WALLET_CACHE_SIZE} simple wallets...`);
+  logger.info({
+    event: "wallet_cache.initializing",
+    size: config.SIMPLE_WALLET_CACHE_SIZE,
+  });
   const start = performance.now();
   fillCache();
   const elapsed = (performance.now() - start).toFixed(2);
-  console.log(`Cache initialized with ${simpleWalletCache.length} wallets in ${elapsed}ms`);
+  logger.info({
+    event: "wallet_cache.ready",
+    size: simpleWalletCache.length,
+    elapsedMs: Number(elapsed),
+  });
 }

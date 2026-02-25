@@ -5,6 +5,12 @@ import { parseFundBody } from "./parse-fund-body";
 import { isGenesisReady, getGenesisAddress } from "./genesis.service";
 import { fundAddress } from "./fund.service";
 import { getPoolStats } from "./utxo-pool.service";
+import { config } from "./config";
+import { jsonError } from "./http";
+import { logger } from "./logger";
+import { getMetricsSnapshot, recordFundSuccess } from "./metrics";
+import { getStartupState } from "./startup";
+import { getFundingLifecycleState } from "./fund.service";
 
 let fundSeq = 0;
 
@@ -23,12 +29,10 @@ export function handleMultisigWallet(req: Request): Response {
 
   // Validation
   if (!participantsParam || !numSignaturesParam) {
-    return Response.json(
-      {
-        error:
-          "Missing required query parameters: participants and numSignatures",
-      },
-      { status: 400 }
+    return jsonError(
+      400,
+      "MISSING_QUERY_PARAMS",
+      "Missing required query parameters: participants and numSignatures",
     );
   }
 
@@ -36,30 +40,26 @@ export function handleMultisigWallet(req: Request): Response {
   const numSignatures = parseInt(numSignaturesParam, 10);
 
   if (isNaN(participants) || isNaN(numSignatures)) {
-    return Response.json(
-      { error: "participants and numSignatures must be valid numbers" },
-      { status: 400 }
+    return jsonError(
+      400,
+      "INVALID_QUERY_PARAMS",
+      "participants and numSignatures must be valid numbers",
     );
   }
 
   if (participants < 1) {
-    return Response.json(
-      { error: "participants must be >= 1" },
-      { status: 400 }
-    );
+    return jsonError(400, "INVALID_PARTICIPANTS", "participants must be >= 1");
   }
 
   if (numSignatures < 1) {
-    return Response.json(
-      { error: "numSignatures must be >= 1" },
-      { status: 400 }
-    );
+    return jsonError(400, "INVALID_SIGNATURES", "numSignatures must be >= 1");
   }
 
   if (numSignatures > participants) {
-    return Response.json(
-      { error: "numSignatures must be <= participants" },
-      { status: 400 }
+    return jsonError(
+      400,
+      "INVALID_SIGNATURES",
+      "numSignatures must be <= participants",
     );
   }
 
@@ -70,10 +70,7 @@ export function handleMultisigWallet(req: Request): Response {
 
 export async function handleFund(req: Request): Promise<Response> {
   if (!isGenesisReady()) {
-    return Response.json(
-      { error: "Genesis wallet not ready" },
-      { status: 503 }
-    );
+    return jsonError(503, "GENESIS_NOT_READY", "Genesis wallet not ready");
   }
 
   const parsed = await parseFundBody(req);
@@ -86,28 +83,97 @@ export async function handleFund(req: Request): Promise<Response> {
   try {
     const result = await fundAddress(address, amount);
     fundSeq++;
+    recordFundSuccess();
     const stats = getPoolStats();
-    console.log(`[/fund] #${fundSeq} sent, ${stats.testUtxos} test UTXOs remaining (txId=${result.txId})`);
+    logger.info({
+      event: "fund.sent",
+      seq: fundSeq,
+      txId: result.txId,
+      testUtxos: stats.testUtxos,
+      utxoSource: result.utxoSource,
+      amount: result.amount.toString(),
+    });
     return new Response(JSONBigInt.stringify(result), {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     if (message.includes("No available UTXOs") || message.includes("Timed out")) {
-      return Response.json({ error: message }, { status: 409 });
+      return jsonError(409, "UTXO_UNAVAILABLE", message);
     }
-    console.error("[/fund] Error:", err);
-    return Response.json({ error: message }, { status: 500 });
+    logger.error({ event: "fund.failed", error: message });
+    return jsonError(500, "FUNDING_FAILED", message);
   }
 }
 
-export function handleStatus(req: Request): Response {
+function getReadiness() {
   const stats = getPoolStats();
+
+  if (!config.GENESIS_SEED_WORDS) {
+    return {
+      ready: true,
+      readyReason: "funding_disabled_no_genesis_seed",
+      stats,
+    };
+  }
+
+  if (!isGenesisReady()) {
+    return {
+      ready: false,
+      readyReason: "genesis_wallet_not_ready",
+      stats,
+    };
+  }
+
+  if (stats.testUtxos === 0 && stats.largeUtxoAmount === null) {
+    return {
+      ready: false,
+      readyReason: "utxo_pool_empty",
+      stats,
+    };
+  }
+
+  return {
+    ready: true,
+    readyReason: "ready",
+    stats,
+  };
+}
+
+export function handleStatus(req: Request): Response {
+  const readiness = getReadiness();
+  const startup = getStartupState();
+  const funding = getFundingLifecycleState();
+
   return new Response(JSONBigInt.stringify({
-    ready: isGenesisReady(),
-    ...stats,
+    ready: readiness.ready,
+    readyReason: readiness.readyReason,
+    ...readiness.stats,
     genesisAddress: isGenesisReady() ? getGenesisAddress() : null,
+    startup,
+    funding,
   }), {
     headers: { "Content-Type": "application/json" },
   });
+}
+
+export function handleLive(_req: Request): Response {
+  return Response.json({ live: true });
+}
+
+export function handleReady(_req: Request): Response {
+  const readiness = getReadiness();
+  const status = readiness.ready ? 200 : 503;
+  return Response.json(
+    {
+      ready: readiness.ready,
+      readyReason: readiness.readyReason,
+      ...readiness.stats,
+    },
+    { status },
+  );
+}
+
+export function handleMetrics(_req: Request): Response {
+  return Response.json(getMetricsSnapshot());
 }
