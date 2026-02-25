@@ -20,7 +20,8 @@ integration tests.
 
 ```bash
 bun install
-GENESIS_SEED_WORDS="your 24-word seed" bun run index.ts
+cp .env.example .env
+bun run index.ts
 ```
 
 The server starts on port 3020. Wallet generation endpoints work
@@ -48,8 +49,13 @@ docker compose up
 | `GET`  | `/multisigWallet?participants=N&numSignatures=M` | Generate N-of-M multisig wallets       |
 | `POST` | `/fund`                                          | Fund a test address from the UTXO pool |
 | `GET`  | `/status`                                        | Pool health and readiness check        |
+| `GET`  | `/live`                                          | Liveness probe                         |
+| `GET`  | `/ready`                                         | Readiness probe                        |
+| `GET`  | `/metrics`                                       | JSON metrics snapshot                  |
 
-See [docs/API.md](docs/API.md) for complete request/response schemas.
+Canonical schema: [docs/OPENAPI.yaml](docs/OPENAPI.yaml).  
+Agent integration contract: [docs/AGENT-CONTRACT.md](docs/AGENT-CONTRACT.md).  
+Human-friendly summary: [docs/API.md](docs/API.md).
 
 ## Configuration
 
@@ -60,6 +66,9 @@ See [docs/API.md](docs/API.md) for complete request/response schemas.
 | `PORT`               | `3020`                       | Server port                           |
 | `UTXO_SPLIT_AMOUNT`  | `1000`                       | HTR per test UTXO                     |
 | `UTXO_SPLIT_COUNT`   | `100`                        | UTXOs created per split batch         |
+| `REFILL_THRESHOLD`   | `10`                         | Auto-refill trigger threshold         |
+| `FUND_TIMEOUT_MS`    | `30000`                      | Timeout for queued large funding      |
+| `MAX_REQUEST_BODY_BYTES` | `16384`                  | Maximum accepted JSON body size       |
 
 Full variable list in [CLAUDE.md](CLAUDE.md#environment-variables).
 
@@ -68,7 +77,7 @@ Full variable list in [CLAUDE.md](CLAUDE.md#environment-variables).
 ```bash
 bun install
 bun run dev          # hot-reload server
-bun test             # unit tests
+bun run check        # typecheck + unit tests
 ```
 
 ### Integration tests
@@ -91,7 +100,7 @@ make clean           # remove local images
 ```
 
 The included `docker-compose.yml` configures the service with a
-healthcheck on `/status` that passes once the UTXO pool is ready.
+healthcheck on `/ready` that passes once the UTXO pool is ready.
 See [docs/INTEGRATION-GUIDE.md](docs/INTEGRATION-GUIDE.md) for how to
 add the test helper to your own `docker-compose.yml`.
 

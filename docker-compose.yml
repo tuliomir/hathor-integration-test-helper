@@ -12,7 +12,7 @@ services:
       UTXO_SPLIT_COUNT: ${UTXO_SPLIT_COUNT:-100}
       REFILL_THRESHOLD: ${REFILL_THRESHOLD:-10}
     healthcheck:
-      test: ["CMD", "bun", "-e", "fetch('http://localhost:3020/status').then(r=>r.json()).then(s=>{if(!s.ready)process.exit(1)}).catch(()=>process.exit(1))"]
+      test: ["CMD", "bun", "-e", "fetch('http://localhost:3020/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 5s
       timeout: 3s
       start_period: 60s

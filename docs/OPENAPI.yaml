@@ -1,0 +1,359 @@
+openapi: 3.1.0
+info:
+  title: Hathor Integration Test Helper API
+  version: 0.2.0
+  description: >
+    HTTP API for wallet generation and race-condition-free funding in Hathor
+    integration tests.
+servers:
+  - url: http://localhost:3020
+    description: Local default
+tags:
+  - name: Wallets
+  - name: Funding
+  - name: Health
+  - name: Observability
+paths:
+  /simpleWallet:
+    get:
+      tags: [Wallets]
+      summary: Generate a simple test wallet
+      operationId: getSimpleWallet
+      responses:
+        "200":
+          description: Wallet generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimpleWalletResponse"
+  /multisigWallet:
+    get:
+      tags: [Wallets]
+      summary: Generate N-of-M multisig test wallets
+      operationId: getMultisigWallet
+      parameters:
+        - name: participants
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: numSignatures
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Wallets generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultisigWalletResponse"
+        "400":
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /fund:
+    post:
+      tags: [Funding]
+      summary: Fund a test address
+      operationId: fundAddress
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FundRequest"
+      responses:
+        "200":
+          description: Funding transaction created and broadcast
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FundResponse"
+        "400":
+          description: Invalid body, amount, or address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: UTXO currently unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Request body too large
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal funding failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Genesis wallet not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /status:
+    get:
+      tags: [Health]
+      summary: Detailed service state
+      operationId: getStatus
+      responses:
+        "200":
+          description: Status payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+  /live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      operationId: getLive
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [live]
+                properties:
+                  live:
+                    type: boolean
+                    const: true
+  /ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      operationId: getReady
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+        "503":
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+  /metrics:
+    get:
+      tags: [Observability]
+      summary: JSON metrics snapshot
+      operationId: getMetrics
+      responses:
+        "200":
+          description: Metrics payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricsResponse"
+components:
+  schemas:
+    FundAmount:
+      description: >
+        Funding amount in HTR. Use integer JSON numbers (safe range only) or
+        a digit-only string for larger values.
+      oneOf:
+        - type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        - type: string
+          pattern: "^[0-9]+$"
+    FundRequest:
+      type: object
+      required: [address]
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+          minLength: 1
+        amount:
+          $ref: "#/components/schemas/FundAmount"
+    FundResponse:
+      type: object
+      required: [txId, amount, utxoSource]
+      properties:
+        txId:
+          type: string
+        amount:
+          oneOf:
+            - type: integer
+            - type: string
+          description: JSONBigInt-compatible numeric value
+        utxoSource:
+          type: string
+          enum: [test, large, leftover]
+    SimpleWalletResponse:
+      type: object
+      required: [words, addresses, genTime]
+      properties:
+        words:
+          type: string
+          description: 24-word BIP39 seed phrase
+        addresses:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        genTime:
+          type: number
+    MultisigDebugData:
+      type: object
+      required: [words, total, numSignatures, pubkeys]
+      properties:
+        words:
+          type: array
+          items:
+            type: string
+        total:
+          type: integer
+        numSignatures:
+          type: integer
+        pubkeys:
+          type: array
+          items:
+            type: string
+    MultisigWallet:
+      type: object
+      required: [words, addresses, multisigDebugData]
+      properties:
+        words:
+          type: string
+        addresses:
+          type: array
+          items:
+            type: string
+        multisigDebugData:
+          $ref: "#/components/schemas/MultisigDebugData"
+    MultisigWalletResponse:
+      type: object
+      required: [wallets, genTime]
+      properties:
+        wallets:
+          type: array
+          items:
+            $ref: "#/components/schemas/MultisigWallet"
+        genTime:
+          type: number
+    StartupState:
+      type: object
+      required: [phase, lastError, lastUpdatedAt]
+      properties:
+        phase:
+          type: string
+          enum: [idle, initializing, ready, disabled, degraded]
+        lastError:
+          type: [string, "null"]
+        lastUpdatedAt:
+          type: string
+          format: date-time
+    FundingState:
+      type: object
+      required:
+        - splitInProgress
+        - rescanInProgress
+        - refillScheduled
+        - lastSplitAt
+        - lastSplitError
+        - lastRescanAt
+        - lastRescanError
+      properties:
+        splitInProgress:
+          type: boolean
+        rescanInProgress:
+          type: boolean
+        refillScheduled:
+          type: boolean
+        lastSplitAt:
+          type: [string, "null"]
+          format: date-time
+        lastSplitError:
+          type: [string, "null"]
+        lastRescanAt:
+          type: [string, "null"]
+          format: date-time
+        lastRescanError:
+          type: [string, "null"]
+    ReadyResponse:
+      type: object
+      required: [ready, readyReason, testUtxos, leftoverUtxos, largeUtxoAmount]
+      properties:
+        ready:
+          type: boolean
+        readyReason:
+          type: string
+        testUtxos:
+          type: integer
+        leftoverUtxos:
+          type: integer
+        largeUtxoAmount:
+          oneOf:
+            - type: "null"
+            - type: integer
+            - type: string
+    StatusResponse:
+      allOf:
+        - $ref: "#/components/schemas/ReadyResponse"
+        - type: object
+          required: [genesisAddress, startup, funding]
+          properties:
+            genesisAddress:
+              type: [string, "null"]
+            startup:
+              $ref: "#/components/schemas/StartupState"
+            funding:
+              $ref: "#/components/schemas/FundingState"
+    RouteMetric:
+      type: object
+      required: [requests, errors, avgLatencyMs]
+      properties:
+        requests:
+          type: integer
+        errors:
+          type: integer
+        avgLatencyMs:
+          type: number
+    MetricsResponse:
+      type: object
+      required: [routes, fundCount, staleUtxoRescans, splitCount, splitFailures]
+      properties:
+        routes:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/RouteMetric"
+        fundCount:
+          type: integer
+        staleUtxoRescans:
+          type: integer
+        splitCount:
+          type: integer
+        splitFailures:
+          type: integer
+    ErrorResponse:
+      type: object
+      required: [error, code, message]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        details: {}

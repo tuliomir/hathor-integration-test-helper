@@ -59,6 +59,9 @@ index.test.ts                Seed generation endpoint tests
 | `UTXO_SPLIT_COUNT`         | `100`                        | No          | Test UTXOs per split                  |
 | `REFILL_THRESHOLD`         | `10`                         | No          | Auto-refill trigger                   |
 | `FUND_TIMEOUT_MS`          | `30000`                      | No          | Large request queue timeout           |
+| `MAX_REQUEST_BODY_BYTES`   | `16384`                      | No          | Max JSON body size for `/fund`        |
+| `TEST_PORT_FALLBACK_START` | `13020`                      | No          | First deterministic fallback test port |
+| `TEST_PORT_FALLBACK_SPAN`  | `1000`                       | No          | Size of fallback port window          |
 | `WALLET_PASSWORD`          | `test-password`              | No          | wallet-lib storage password           |
 | `WALLET_PIN_CODE`          | `123456`                     | No          | wallet-lib signing PIN                |
 
@@ -73,8 +76,12 @@ Funding endpoints return 503 until the genesis wallet is ready.
 | `GET`  | `/multisigWallet?participants=N&numSignatures=M` | Generate N-of-M multisig wallets                     |
 | `POST` | `/fund`                                          | Fund a test wallet address from the UTXO pool        |
 | `GET`  | `/status`                                        | Pool health: UTXO counts, readiness, genesis address |
+| `GET`  | `/live`                                          | Liveness probe                                        |
+| `GET`  | `/ready`                                         | Readiness probe                                       |
+| `GET`  | `/metrics`                                       | JSON metrics snapshot                                 |
 
-See `docs/API.md` for complete request/response schemas.
+Canonical schema: `docs/OPENAPI.yaml`.
+Execution contract for agents: `docs/AGENT-CONTRACT.md`.
 See `docs/INTEGRATION-GUIDE.md` for the full workflow an external
 integration test agent should follow.
 
