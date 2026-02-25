@@ -51,14 +51,16 @@ describe("splitUtxo", () => {
   test("splits a large UTXO into test-sized UTXOs and change", async () => {
     const { splitUtxo } = await import("./fund.service");
 
-    await splitUtxo({ txId: "big", index: 0, amount: 100000n });
+    // Amount chosen so maxOutputs = 10, matching the mock's 11 outputs
+    // (10 test-sized + 1 change). This exercises the change-output branch.
+    await splitUtxo({ txId: "big", index: 0, amount: 11000n });
 
     expect(sendCount).toBe(1);
     expect(buildCount).toBe(1);
 
     const stats = getPoolStats();
-    // Split should have created test UTXOs and a large change UTXO
-    expect(stats.testUtxos).toBeGreaterThan(0);
+    expect(stats.testUtxos).toBe(10);
+    expect(stats.largeUtxoAmount).toBe(90000n);
   });
 
   test("returns small UTXO as change when too small to split", async () => {
