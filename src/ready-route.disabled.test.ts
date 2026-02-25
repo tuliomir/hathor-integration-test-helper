@@ -1,4 +1,5 @@
 import { describe, test, expect, mock } from "bun:test";
+import { populateFromUtxos } from "./utxo-pool.service";
 
 mock.module("./config", () => ({
   config: {
@@ -25,14 +26,6 @@ mock.module("./config", () => ({
 mock.module("./genesis.service", () => ({
   isGenesisReady: () => false,
   getGenesisAddress: () => null,
-}));
-
-mock.module("./utxo-pool.service", () => ({
-  getPoolStats: () => ({
-    testUtxos: 0,
-    leftoverUtxos: 0,
-    largeUtxoAmount: null,
-  }),
 }));
 
 mock.module("./startup", () => ({
@@ -62,6 +55,7 @@ mock.module("./fund.service", () => ({
 
 describe("ready route with funding disabled", () => {
   test("reports ready for wallet-generation-only mode", async () => {
+    populateFromUtxos([]);
     const { handleReady } = await import("./routes");
     const res = handleReady(new Request("http://localhost/ready"));
     expect(res.status).toBe(200);

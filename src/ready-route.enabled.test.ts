@@ -1,11 +1,7 @@
-import { describe, test, expect, mock } from "bun:test";
+import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { populateFromUtxos } from "./utxo-pool.service";
 
 let genesisReady = false;
-let poolStats = {
-  testUtxos: 0,
-  leftoverUtxos: 0,
-  largeUtxoAmount: null as bigint | null,
-};
 
 mock.module("./config", () => ({
   config: {
@@ -34,10 +30,6 @@ mock.module("./genesis.service", () => ({
   getGenesisAddress: () => "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",
 }));
 
-mock.module("./utxo-pool.service", () => ({
-  getPoolStats: () => poolStats,
-}));
-
 mock.module("./startup", () => ({
   getStartupState: () => ({
     phase: "ready",
@@ -64,10 +56,17 @@ mock.module("./fund.service", () => ({
 }));
 
 describe("ready/live routes with funding enabled", () => {
+  beforeEach(() => {
+    populateFromUtxos([]);
+  });
+
   test("returns not ready when genesis wallet is not ready", async () => {
     const { handleReady } = await import("./routes");
     genesisReady = false;
-    poolStats = { testUtxos: 10, leftoverUtxos: 0, largeUtxoAmount: 1000n };
+    // Pool has UTXOs, but genesis isn't ready — should still be 503
+    populateFromUtxos(
+      Array.from({ length: 10 }, (_, i) => ({ txId: `t${i}`, index: 0, value: 1000n })),
+    );
 
     const res = handleReady(new Request("http://localhost/ready"));
     expect(res.status).toBe(503);
@@ -79,7 +78,7 @@ describe("ready/live routes with funding enabled", () => {
   test("returns not ready when pool is empty", async () => {
     const { handleReady } = await import("./routes");
     genesisReady = true;
-    poolStats = { testUtxos: 0, leftoverUtxos: 0, largeUtxoAmount: null };
+    populateFromUtxos([]);
 
     const res = handleReady(new Request("http://localhost/ready"));
     expect(res.status).toBe(503);
@@ -91,7 +90,7 @@ describe("ready/live routes with funding enabled", () => {
   test("returns ready when genesis is ready and pool has funds", async () => {
     const { handleReady } = await import("./routes");
     genesisReady = true;
-    poolStats = { testUtxos: 1, leftoverUtxos: 0, largeUtxoAmount: null };
+    populateFromUtxos([{ txId: "t1", index: 0, value: 1000n }]);
 
     const res = handleReady(new Request("http://localhost/ready"));
     expect(res.status).toBe(200);

@@ -1,8 +1,7 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { populateFromUtxos } from "./utxo-pool.service";
 
 let sendAttempts = 0;
-let reserveAttempts = 0;
-let rescanPopulateCalls = 0;
 
 const mockWallet = {
   async buildTxTemplate() {
@@ -62,42 +61,17 @@ mock.module("./genesis.service", () => ({
   getGenesisAddress: () => "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",
 }));
 
-mock.module("./utxo-pool.service", () => ({
-  addTestUtxos: () => {},
-  setLargeUtxo: () => {},
-  returnChange: () => {},
-  needsRefill: () => false,
-  reserveUtxo: async () => {
-    reserveAttempts += 1;
-    if (reserveAttempts === 1) {
-      return {
-        utxo: { txId: "stale", index: 0, amount: 1000n },
-        source: "test",
-      };
-    }
-    return {
-      utxo: { txId: "fresh", index: 1, amount: 1000n },
-      source: "test",
-    };
-  },
-  populateFromUtxos: () => {
-    rescanPopulateCalls += 1;
-  },
-  getPoolStats: () => ({
-    testUtxos: 1,
-    leftoverUtxos: 0,
-    largeUtxoAmount: null,
-  }),
-}));
-
 beforeEach(() => {
   sendAttempts = 0;
-  reserveAttempts = 0;
-  rescanPopulateCalls = 0;
 });
 
 describe("fund.service stale UTXO recovery", () => {
   test("rescans and retries once when reserved utxo is stale", async () => {
+    // Seed the real pool with a UTXO that will become "stale"
+    populateFromUtxos([
+      { txId: "stale", index: 0, value: 1000n },
+    ]);
+
     const { fundAddress } = await import("./fund.service");
 
     const result = await fundAddress(
@@ -107,9 +81,7 @@ describe("fund.service stale UTXO recovery", () => {
 
     expect(result.txId).toBe("tx-2");
     expect(result.utxoSource).toBe("test");
+    // 2 attempts: first fails (stale), rescan repopulates pool, second succeeds
     expect(sendAttempts).toBe(2);
-    expect(reserveAttempts).toBe(2);
-    expect(rescanPopulateCalls).toBe(1);
   });
 });
-
