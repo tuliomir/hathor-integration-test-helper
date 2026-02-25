@@ -50,6 +50,9 @@ async function waitReady(timeoutMs = 180_000): Promise<void> {
 
 async function setupFundedWallet() {
   const walletRes = await fetch(`${BASE_URL}/simpleWallet`);
+  if (!walletRes.ok) {
+    throw new Error(`simpleWallet failed (${walletRes.status})`);
+  }
   const wallet = await walletRes.json();
 
   const fundRes = await fetch(`${BASE_URL}/fund`, {
