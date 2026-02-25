@@ -272,17 +272,15 @@ async function attemptFund(
  */
 function triggerBackgroundRefill(): void {
   setTimeout(() => {
-    import("./utxo-pool.service").then(({ getPoolStats }) => {
-      const stats = getPoolStats();
-      if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2n) {
-        reserveUtxo(stats.largeUtxoAmount).then((utxo) => {
-          splitUtxo(utxo).catch((err) =>
-            console.error("[fund] Background refill failed:", err)
-          );
-        }).catch(() => {
-          // No large UTXO available, skip refill
-        });
-      }
-    });
+    const stats = getPoolStats();
+    if (stats.largeUtxoAmount && stats.largeUtxoAmount > config.UTXO_SPLIT_AMOUNT * 2n) {
+      reserveUtxo(stats.largeUtxoAmount).then((utxo) => {
+        splitUtxo(utxo).catch((err) =>
+          console.error("[fund] Background refill failed:", err)
+        );
+      }).catch(() => {
+        // No large UTXO available, skip refill
+      });
+    }
   }, 1_500);
 }
