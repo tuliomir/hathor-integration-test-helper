@@ -16,7 +16,7 @@ This runs:
 Integration tests are optional locally and require Docker:
 
 ```bash
-cd integration && docker compose up -d
+(cd integration && docker compose up -d)
 bun run test:integration
 ```
 
