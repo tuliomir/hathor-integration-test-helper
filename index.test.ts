@@ -1,78 +1,16 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import type { Server } from "bun";
+import { handleSimpleWallet, handleMultisigWallet } from "./src/routes";
 
 let server: Server;
 let BASE_URL: string;
 
-beforeAll(async () => {
-  // Import wallet service and cache
-  const { generateMultisigWallet } = await import("./src/wallet.service");
-  const { getSimpleWalletFromCache } = await import("./src/wallet.cache");
-
+beforeAll(() => {
   server = Bun.serve({
     port: 0, // OS-assigned port to avoid conflicts
     routes: {
-      "/simpleWallet": {
-        GET: () => {
-          const start = performance.now();
-          const wallet = getSimpleWalletFromCache();
-          const genTime = performance.now() - start;
-          return Response.json({ ...wallet, genTime });
-        },
-      },
-      "/multisigWallet": {
-        GET: (req) => {
-          const start = performance.now();
-          const url = new URL(req.url);
-          const participantsParam = url.searchParams.get("participants");
-          const numSignaturesParam = url.searchParams.get("numSignatures");
-
-          if (!participantsParam || !numSignaturesParam) {
-            return Response.json(
-              {
-                error:
-                  "Missing required query parameters: participants and numSignatures",
-              },
-              { status: 400 }
-            );
-          }
-
-          const participants = parseInt(participantsParam, 10);
-          const numSignatures = parseInt(numSignaturesParam, 10);
-
-          if (isNaN(participants) || isNaN(numSignatures)) {
-            return Response.json(
-              { error: "participants and numSignatures must be valid numbers" },
-              { status: 400 }
-            );
-          }
-
-          if (participants < 1) {
-            return Response.json(
-              { error: "participants must be >= 1" },
-              { status: 400 }
-            );
-          }
-
-          if (numSignatures < 1) {
-            return Response.json(
-              { error: "numSignatures must be >= 1" },
-              { status: 400 }
-            );
-          }
-
-          if (numSignatures > participants) {
-            return Response.json(
-              { error: "numSignatures must be <= participants" },
-              { status: 400 }
-            );
-          }
-
-          const wallets = generateMultisigWallet(participants, numSignatures);
-          const genTime = performance.now() - start;
-          return Response.json({ wallets, genTime });
-        },
-      },
+      "/simpleWallet": { GET: handleSimpleWallet },
+      "/multisigWallet": { GET: handleMultisigWallet },
     },
     fetch() {
       return new Response("Not Found", { status: 404 });
