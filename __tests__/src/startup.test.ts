@@ -43,7 +43,7 @@ describe("startup", () => {
     expect(validPhases).toContain(state.phase);
   });
 
-  test("getStartupState returns a frozen snapshot (not a reference)", async () => {
+  test("getStartupState returns a copy (not a reference)", async () => {
     const { getStartupState } = await import("../../src/startup");
     const a = getStartupState();
     const b = getStartupState();
