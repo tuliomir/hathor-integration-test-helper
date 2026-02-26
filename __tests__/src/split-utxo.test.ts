@@ -69,7 +69,8 @@ describe("splitUtxo", () => {
     // Amount too small for even 1 split output (< 2 * UTXO_SPLIT_AMOUNT)
     await splitUtxo({ txId: "tiny", index: 0, amount: 500n });
 
-    // Should not have attempted to build/send a transaction
+    // Should not have attempted to build or send a transaction
+    expect(buildCount).toBe(0);
     expect(sendCount).toBe(0);
 
     // The UTXO is returned as change to the pool
