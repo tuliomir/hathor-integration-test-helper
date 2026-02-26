@@ -299,6 +299,7 @@ async function attemptFund(
       await rescanUtxoPool();
       return attemptFund(address, amount, retriesLeft - 1);
     }
+    returnChange(utxo);
     throw err;
   }
 
