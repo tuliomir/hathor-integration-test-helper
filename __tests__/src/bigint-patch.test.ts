@@ -11,7 +11,7 @@ import { applyWalletLibBigIntPatch } from "../../src/bigint-patch";
  * it logs an error and re-throws. We replace the reviver entirely so the
  * JSC case is handled silently — matching V8 behavior.
  *
- * We replicate the replacement here to test it in isolation.
+ * The real patch is applied once in beforeAll before running assertions.
  */
 beforeAll(() => {
   applyWalletLibBigIntPatch();
