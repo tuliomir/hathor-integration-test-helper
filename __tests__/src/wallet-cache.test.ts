@@ -26,8 +26,8 @@ describe("wallet.cache", () => {
     initializeCache();
     const before = getCacheSize();
     getSimpleWalletFromCache();
-    // Cache shrinks by 1 (async refill may not have fired yet)
-    expect(getCacheSize()).toBeLessThanOrEqual(before);
+    // Synchronous pop decreases size by 1; async refill hasn't fired yet
+    expect(getCacheSize()).toBe(before - 1);
   });
 
   test("getSimpleWalletFromCache works even on empty cache", () => {
