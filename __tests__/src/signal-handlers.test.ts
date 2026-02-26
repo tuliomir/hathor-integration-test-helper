@@ -3,7 +3,7 @@ import { setupSignalHandlers } from "../../src/signal-handlers";
 
 describe("setupSignalHandlers", () => {
   test("registers SIGINT and SIGTERM handlers", () => {
-    const handlers: Record<string, () => void> = {};
+    const handlers: Partial<Record<"SIGINT" | "SIGTERM", () => void>> = {};
     const processRef = {
       on(event: "SIGINT" | "SIGTERM", listener: () => void) {
         handlers[event] = listener;
@@ -22,12 +22,12 @@ describe("setupSignalHandlers", () => {
       },
     );
 
-    expect(typeof handlers.SIGINT).toBe("function");
-    expect(typeof handlers.SIGTERM).toBe("function");
+    expect(handlers.SIGINT).toBeDefined();
+    expect(handlers.SIGTERM).toBeDefined();
   });
 
   test("stops and exits only once even on repeated signals", () => {
-    const handlers: Record<string, () => void> = {};
+    const handlers: Partial<Record<"SIGINT" | "SIGTERM", () => void>> = {};
     let stopCalls = 0;
     let exitCalls = 0;
 
@@ -55,9 +55,11 @@ describe("setupSignalHandlers", () => {
       },
     );
 
-    handlers.SIGTERM?.();
-    handlers.SIGINT?.();
-    handlers.SIGTERM?.();
+    expect(handlers.SIGTERM).toBeDefined();
+    expect(handlers.SIGINT).toBeDefined();
+    handlers.SIGTERM!();
+    handlers.SIGINT!();
+    handlers.SIGTERM!();
 
     expect(stopCalls).toBe(1);
     expect(exitCalls).toBe(1);
