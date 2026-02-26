@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { ConfigError, loadConfig } from "./config";
+import { ConfigError, loadConfig } from "../../src/config";
 
 describe("loadConfig", () => {
   test("loads defaults from empty env", () => {

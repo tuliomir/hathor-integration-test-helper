@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { setupSignalHandlers } from "./signal-handlers";
+import { setupSignalHandlers } from "../../src/signal-handlers";
 
 describe("setupSignalHandlers", () => {
   test("registers SIGINT and SIGTERM handlers", () => {

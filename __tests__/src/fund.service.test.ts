@@ -1,5 +1,5 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
-import { populateFromUtxos } from "./utxo-pool.service";
+import { populateFromUtxos } from "../../src/utxo-pool.service";
 
 let sendAttempts = 0;
 
@@ -56,7 +56,7 @@ mock.module("@hathor/wallet-lib/lib/new/sendTransaction", () => ({
   },
 }));
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   getGenesisWallet: () => mockWallet,
   getGenesisAddress: () => "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",
 }));
@@ -72,7 +72,7 @@ describe("fund.service stale UTXO recovery", () => {
       { txId: "stale", index: 0, value: 1000n },
     ]);
 
-    const { fundAddress } = await import("./fund.service");
+    const { fundAddress } = await import("../../src/fund.service");
 
     const result = await fundAddress(
       "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",

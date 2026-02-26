@@ -12,7 +12,7 @@ import { describe, test, expect, mock } from "bun:test";
  * internal state transitions.
  */
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   initGenesisWallet: async () => {},
   isGenesisReady: () => false,
   getGenesisWallet: () => {
@@ -21,13 +21,13 @@ mock.module("./genesis.service", () => ({
   waitForUtxoUnlock: async () => {},
 }));
 
-mock.module("./fund.service", () => ({
+mock.module("../../src/fund.service", () => ({
   splitUtxo: async () => {},
 }));
 
 describe("startup", () => {
   test("getStartupState returns expected shape", async () => {
-    const { getStartupState } = await import("./startup");
+    const { getStartupState } = await import("../../src/startup");
     const state = getStartupState();
     expect(state).toHaveProperty("phase");
     expect(state).toHaveProperty("lastError");
@@ -37,14 +37,14 @@ describe("startup", () => {
   });
 
   test("getStartupState phase is a known value", async () => {
-    const { getStartupState } = await import("./startup");
+    const { getStartupState } = await import("../../src/startup");
     const state = getStartupState();
     const validPhases = ["idle", "initializing", "ready", "disabled", "degraded"];
     expect(validPhases).toContain(state.phase);
   });
 
   test("getStartupState returns a frozen snapshot (not a reference)", async () => {
-    const { getStartupState } = await import("./startup");
+    const { getStartupState } = await import("../../src/startup");
     const a = getStartupState();
     const b = getStartupState();
     expect(a).toEqual(b);

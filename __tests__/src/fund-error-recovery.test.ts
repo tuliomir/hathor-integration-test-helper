@@ -1,5 +1,5 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
-import { populateFromUtxos, getPoolStats } from "./utxo-pool.service";
+import { populateFromUtxos, getPoolStats } from "../../src/utxo-pool.service";
 
 let sendAttempts = 0;
 
@@ -25,7 +25,7 @@ mock.module("@hathor/wallet-lib/lib/new/sendTransaction", () => ({
   },
 }));
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   getGenesisWallet: () => ({
     async buildTxTemplate() {
       return { hash: "tx-fail", outputs: [{ value: 500 }, { value: 500 }] };
@@ -46,7 +46,7 @@ describe("fund.service non-stale error recovery", () => {
       { txId: "good-utxo", index: 0, value: 1000n },
     ]);
 
-    const { fundAddress } = await import("./fund.service");
+    const { fundAddress } = await import("../../src/fund.service");
 
     // Pool starts with 1 test UTXO
     expect(getPoolStats().testUtxos).toBe(1);

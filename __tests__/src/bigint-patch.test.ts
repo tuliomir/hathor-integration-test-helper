@@ -1,6 +1,6 @@
 import { test, expect, beforeAll } from "bun:test";
 import { JSONBigInt } from "@hathor/wallet-lib/lib/utils/bigint";
-import { applyWalletLibBigIntPatch } from "./bigint-patch";
+import { applyWalletLibBigIntPatch } from "../../src/bigint-patch";
 
 /**
  * Tests for the Bun/JSC BigInt reviver replacement.

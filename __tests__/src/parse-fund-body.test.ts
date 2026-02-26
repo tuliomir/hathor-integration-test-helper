@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
-import { parseFundBody } from "./parse-fund-body";
-import { config } from "./config";
-import { generateSimpleWallet } from "./wallet.service";
+import { parseFundBody } from "../../src/parse-fund-body";
+import { config } from "../../src/config";
+import { generateSimpleWallet } from "../../src/wallet.service";
 
 const validAddress = generateSimpleWallet().addresses[0]!;
 

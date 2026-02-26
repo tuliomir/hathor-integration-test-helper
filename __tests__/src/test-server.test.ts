@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
-import { buildTestPortCandidates } from "./test-server";
-import { config } from "./config";
+import { buildTestPortCandidates } from "../../src/test-server";
+import { config } from "../../src/config";
 
 describe("buildTestPortCandidates", () => {
   test("always starts with port 0", () => {

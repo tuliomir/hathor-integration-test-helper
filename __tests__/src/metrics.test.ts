@@ -5,7 +5,7 @@ import {
   recordSplit,
   recordRescan,
   getMetricsSnapshot,
-} from "./metrics";
+} from "../../src/metrics";
 
 describe("metrics", () => {
   test("recordHttpRequest tracks requests, errors, and latency", () => {

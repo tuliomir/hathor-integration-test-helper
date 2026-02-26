@@ -1,4 +1,5 @@
 [test]
+root = "./__tests__"
 
 # Bun runs all test files in a single process, so mock.module() calls
 # leak across files. Use `bun run test` (package.json) to run each

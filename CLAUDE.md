@@ -28,10 +28,11 @@ src/
   genesis.service.ts         Genesis HathorWallet lifecycle
   utxo-pool.service.ts       In-memory UTXO pool (3 buckets)
   fund.service.ts            Split + funding transaction logic
-  parse-fund-body.test.ts    Fund body parsing tests
-  utxo-pool.test.ts          UTXO pool unit tests
-  fund-endpoint.test.ts      /fund endpoint tests
-index.test.ts                Seed generation endpoint tests
+__tests__/
+  index.test.ts              Seed generation endpoint tests
+  src/                       Unit tests (mirrors src/ structure)
+integration/
+  integration.test.ts        E2E tests against Docker stack
 ```
 
 ## Key modules

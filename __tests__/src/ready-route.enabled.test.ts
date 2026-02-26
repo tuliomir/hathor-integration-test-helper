@@ -1,9 +1,9 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
-import { populateFromUtxos } from "./utxo-pool.service";
+import { populateFromUtxos } from "../../src/utxo-pool.service";
 
 let genesisReady = false;
 
-mock.module("./config", () => ({
+mock.module("../../src/config", () => ({
   config: {
     SIMPLE_WALLET_CACHE_SIZE: 10,
     PORT: 3020,
@@ -25,12 +25,12 @@ mock.module("./config", () => ({
   },
 }));
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   isGenesisReady: () => genesisReady,
   getGenesisAddress: () => "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",
 }));
 
-mock.module("./startup", () => ({
+mock.module("../../src/startup", () => ({
   getStartupState: () => ({
     phase: "ready",
     lastError: null,
@@ -38,7 +38,7 @@ mock.module("./startup", () => ({
   }),
 }));
 
-mock.module("./fund.service", () => ({
+mock.module("../../src/fund.service", () => ({
   fundAddress: async () => ({
     txId: "mock",
     amount: 1000n,
@@ -61,7 +61,7 @@ describe("ready/live routes with funding enabled", () => {
   });
 
   test("returns not ready when genesis wallet is not ready", async () => {
-    const { handleReady } = await import("./routes");
+    const { handleReady } = await import("../../src/routes");
     genesisReady = false;
     // Pool has UTXOs, but genesis isn't ready — should still be 503
     populateFromUtxos(
@@ -76,7 +76,7 @@ describe("ready/live routes with funding enabled", () => {
   });
 
   test("returns not ready when pool is empty", async () => {
-    const { handleReady } = await import("./routes");
+    const { handleReady } = await import("../../src/routes");
     genesisReady = true;
     populateFromUtxos([]);
 
@@ -88,7 +88,7 @@ describe("ready/live routes with funding enabled", () => {
   });
 
   test("returns ready when genesis is ready and pool has funds", async () => {
-    const { handleReady } = await import("./routes");
+    const { handleReady } = await import("../../src/routes");
     genesisReady = true;
     populateFromUtxos([{ txId: "t1", index: 0, value: 1000n }]);
 
@@ -100,7 +100,7 @@ describe("ready/live routes with funding enabled", () => {
   });
 
   test("live endpoint always returns live true", async () => {
-    const { handleLive } = await import("./routes");
+    const { handleLive } = await import("../../src/routes");
     const res = handleLive(new Request("http://localhost/live"));
     expect(res.status).toBe(200);
     const body = await res.json() as { live: boolean };

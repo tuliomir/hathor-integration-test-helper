@@ -7,7 +7,7 @@ import {
   getPoolStats,
   addTestUtxos,
   setLargeUtxo,
-} from "./utxo-pool.service";
+} from "../../src/utxo-pool.service";
 
 // Reset pool state before each test by repopulating
 function resetPool() {

@@ -1,5 +1,5 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
-import { populateFromUtxos, getPoolStats } from "./utxo-pool.service";
+import { populateFromUtxos, getPoolStats } from "../../src/utxo-pool.service";
 
 let buildCount = 0;
 let sendCount = 0;
@@ -28,7 +28,7 @@ mock.module("@hathor/wallet-lib/lib/new/sendTransaction", () => ({
   },
 }));
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   getGenesisWallet: () => ({
     async buildTxTemplate() {
       buildCount += 1;
@@ -49,7 +49,7 @@ beforeEach(() => {
 
 describe("splitUtxo", () => {
   test("splits a large UTXO into test-sized UTXOs and change", async () => {
-    const { splitUtxo } = await import("./fund.service");
+    const { splitUtxo } = await import("../../src/fund.service");
 
     // Amount chosen so maxOutputs = 10, matching the mock's 11 outputs
     // (10 test-sized + 1 change). This exercises the change-output branch.
@@ -64,7 +64,7 @@ describe("splitUtxo", () => {
   });
 
   test("returns small UTXO as change when too small to split", async () => {
-    const { splitUtxo } = await import("./fund.service");
+    const { splitUtxo } = await import("../../src/fund.service");
 
     // Amount too small for even 1 split output (< 2 * UTXO_SPLIT_AMOUNT)
     await splitUtxo({ txId: "tiny", index: 0, amount: 500n });
@@ -78,7 +78,7 @@ describe("splitUtxo", () => {
   });
 
   test("propagates send transaction errors", async () => {
-    const { splitUtxo } = await import("./fund.service");
+    const { splitUtxo } = await import("../../src/fund.service");
     lastSendError = new Error("mining failed");
 
     await expect(

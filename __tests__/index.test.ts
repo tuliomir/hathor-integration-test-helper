@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { handleSimpleWallet, handleMultisigWallet } from "./src/routes";
+import { handleSimpleWallet, handleMultisigWallet } from "../src/routes";
 
 describe("GET /simpleWallet", () => {
   test("returns a wallet with 24-word seed phrase", async () => {

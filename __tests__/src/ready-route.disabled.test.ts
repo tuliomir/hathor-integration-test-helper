@@ -1,7 +1,7 @@
 import { describe, test, expect, mock } from "bun:test";
-import { populateFromUtxos } from "./utxo-pool.service";
+import { populateFromUtxos } from "../../src/utxo-pool.service";
 
-mock.module("./config", () => ({
+mock.module("../../src/config", () => ({
   config: {
     SIMPLE_WALLET_CACHE_SIZE: 10,
     PORT: 3020,
@@ -23,12 +23,12 @@ mock.module("./config", () => ({
   },
 }));
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   isGenesisReady: () => false,
   getGenesisAddress: () => null,
 }));
 
-mock.module("./startup", () => ({
+mock.module("../../src/startup", () => ({
   getStartupState: () => ({
     phase: "disabled",
     lastError: null,
@@ -36,7 +36,7 @@ mock.module("./startup", () => ({
   }),
 }));
 
-mock.module("./fund.service", () => ({
+mock.module("../../src/fund.service", () => ({
   fundAddress: async () => ({
     txId: "mock",
     amount: 1000n,
@@ -56,7 +56,7 @@ mock.module("./fund.service", () => ({
 describe("ready route with funding disabled", () => {
   test("reports ready for wallet-generation-only mode", async () => {
     populateFromUtxos([]);
-    const { handleReady } = await import("./routes");
+    const { handleReady } = await import("../../src/routes");
     const res = handleReady(new Request("http://localhost/ready"));
     expect(res.status).toBe(200);
     const body = await res.json() as { ready: boolean; readyReason: string };

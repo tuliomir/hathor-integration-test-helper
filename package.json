@@ -8,7 +8,7 @@
     "start": "bun run index.ts",
     "dev": "bun --hot run index.ts",
     "test": "bun run test:unit",
-    "test:unit": "for f in index.test.ts src/*.test.ts; do bun test \"$f\" || exit 1; done",
+    "test:unit": "for f in __tests__/index.test.ts __tests__/src/*.test.ts; do bun test \"$f\" || exit 1; done",
     "test:integration": "bun test integration/integration.test.ts",
     "typecheck": "bunx tsc --noEmit",
     "check": "bun run typecheck && bun run test:unit"

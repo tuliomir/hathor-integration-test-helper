@@ -3,8 +3,8 @@ import {
   getSimpleWalletFromCache,
   getCacheSize,
   initializeCache,
-} from "./wallet.cache";
-import { config } from "./config";
+} from "../../src/wallet.cache";
+import { config } from "../../src/config";
 
 describe("wallet.cache", () => {
   test("initializeCache fills to configured size", () => {

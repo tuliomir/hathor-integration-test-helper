@@ -1,11 +1,11 @@
 import { describe, test, expect, beforeAll, mock } from "bun:test";
 import { JSONBigInt } from "@hathor/wallet-lib/lib/utils/bigint";
-import { populateFromUtxos } from "./utxo-pool.service";
+import { populateFromUtxos } from "../../src/utxo-pool.service";
 
 let genesisReady = false;
 const mockGenesisAddress = "WgHRBhXFmiKHQDkzyS9bYWp3GOOFsXHUhN";
 
-mock.module("./genesis.service", () => ({
+mock.module("../../src/genesis.service", () => ({
   initGenesisWallet: async () => {},
   isGenesisReady: () => genesisReady,
   getGenesisAddress: () => mockGenesisAddress,
@@ -15,7 +15,7 @@ mock.module("./genesis.service", () => ({
   waitForUtxoUnlock: async () => {},
 }));
 
-mock.module("./fund.service", () => ({
+mock.module("../../src/fund.service", () => ({
   fundAddress: async (_address: string, amount: bigint) => ({
     txId: "mock-tx-id",
     amount,
@@ -32,7 +32,7 @@ mock.module("./fund.service", () => ({
   }),
 }));
 
-mock.module("./startup", () => ({
+mock.module("../../src/startup", () => ({
   getStartupState: () => ({
     phase: "ready",
     lastError: null,
@@ -40,7 +40,7 @@ mock.module("./startup", () => ({
   }),
 }));
 
-import { handleStatus, handleFund, handleSimpleWallet } from "./routes";
+import { handleStatus, handleFund, handleSimpleWallet } from "../../src/routes";
 
 let validAddress = "";
 
