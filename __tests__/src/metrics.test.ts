@@ -13,6 +13,8 @@ describe("metrics", () => {
     recordHttpRequest("/fund", 200, 30);
     recordHttpRequest("/fund", 500, 100);
 
+    // Metrics are global counters that accumulate across tests in the same
+    // process, so we use >= rather than exact values here.
     const snap = getMetricsSnapshot();
     const fund = snap.routes["/fund"]!;
     expect(fund.requests).toBeGreaterThanOrEqual(3);
