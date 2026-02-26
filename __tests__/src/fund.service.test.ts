@@ -11,7 +11,7 @@ const mockWallet = {
     };
   },
   async *getAvailableUtxos() {
-    yield { txId: "rescanned-utxo", index: 0, value: 1000 };
+    yield { txId: "rescanned-utxo", index: 0, value: 1000n };
   },
 };
 
