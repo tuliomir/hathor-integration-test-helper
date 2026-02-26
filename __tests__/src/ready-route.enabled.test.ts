@@ -57,6 +57,7 @@ mock.module("../../src/fund.service", () => ({
 
 describe("ready/live routes with funding enabled", () => {
   beforeEach(() => {
+    genesisReady = false;
     populateFromUtxos([]);
   });
 
