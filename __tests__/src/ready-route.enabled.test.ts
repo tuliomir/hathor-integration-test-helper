@@ -61,8 +61,8 @@ describe("ready/live routes with funding enabled", () => {
   });
 
   test("returns not ready when genesis wallet is not ready", async () => {
-    const { handleReady } = await import("../../src/routes");
     genesisReady = false;
+    const { handleReady } = await import("../../src/routes");
     // Pool has UTXOs, but genesis isn't ready — should still be 503
     populateFromUtxos(
       Array.from({ length: 10 }, (_, i) => ({ txId: `t${i}`, index: 0, value: 1000n })),
