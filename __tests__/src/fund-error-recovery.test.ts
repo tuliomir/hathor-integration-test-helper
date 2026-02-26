@@ -55,10 +55,9 @@ describe("fund.service non-stale error recovery", () => {
       fundAddress("WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk", 500n),
     ).rejects.toThrow("transaction weight is too low");
 
-    // UTXO should be returned to the pool (as leftover since change routing
-    // may recategorize it), not leaked
+    // UTXO should be returned exactly once to the pool
     const stats = getPoolStats();
-    expect(stats.testUtxos + stats.leftoverUtxos).toBeGreaterThanOrEqual(1);
+    expect(stats.testUtxos + stats.leftoverUtxos).toBe(1);
 
     // Should NOT have retried (non-stale errors don't trigger rescan)
     expect(sendAttempts).toBe(1);
