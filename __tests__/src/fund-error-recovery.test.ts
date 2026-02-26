@@ -28,7 +28,7 @@ mock.module("@hathor/wallet-lib/lib/new/sendTransaction", () => ({
 mock.module("../../src/genesis.service", () => ({
   getGenesisWallet: () => ({
     async buildTxTemplate() {
-      return { hash: "tx-fail", outputs: [{ value: 500 }, { value: 500 }] };
+      return { hash: "tx-fail", outputs: [{ value: 500n }, { value: 500n }] };
     },
     async *getAvailableUtxos() {},
   }),
@@ -55,9 +55,10 @@ describe("fund.service non-stale error recovery", () => {
       fundAddress("WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk", 500n),
     ).rejects.toThrow("transaction weight is too low");
 
-    // UTXO should be returned exactly once to the pool
+    // UTXO (1000n, test-sized) should be returned to testUtxos
     const stats = getPoolStats();
-    expect(stats.testUtxos + stats.leftoverUtxos).toBe(1);
+    expect(stats.testUtxos).toBe(1);
+    expect(stats.leftoverUtxos).toBe(0);
 
     // Should NOT have retried (non-stale errors don't trigger rescan)
     expect(sendAttempts).toBe(1);
