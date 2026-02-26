@@ -21,10 +21,9 @@ async function waitForHelperReady(): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < MAX_WAIT_MS) {
     try {
-      const res = await fetch(`${HELPER_URL}/status`);
-      if (res.ok) {
-        const body = await res.json() as { ready: boolean; testUtxos: number };
-        if (body.ready && body.testUtxos > 0) return;
+      const ready = await fetch(`${HELPER_URL}/ready`);
+      if (ready.ok) {
+        return;
       }
     } catch {}
     await new Promise((r) => setTimeout(r, 3_000));
@@ -213,8 +212,8 @@ describe("integration: hathor-test-helper", () => {
   // the UTXO pool below REFILL_THRESHOLD to trigger a background re-split.
   // Moving it earlier would starve subsequent tests of UTXOs.
   test("UTXO pool auto-refills when depleted below threshold", async () => {
-    // Query current pool size and spend until below REFILL_THRESHOLD (3)
-    const REFILL_THRESHOLD = 3;
+    // Query current pool size and spend until below REFILL_THRESHOLD
+    const REFILL_THRESHOLD = Number(process.env.REFILL_THRESHOLD ?? 10);
     const status = await fetch(`${HELPER_URL}/status`)
       .then((r) => r.json() as Promise<{ testUtxos: number }>);
     const toSpend = Math.max(0, status.testUtxos - REFILL_THRESHOLD + 1);

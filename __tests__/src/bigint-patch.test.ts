@@ -1,5 +1,6 @@
 import { test, expect, beforeAll } from "bun:test";
 import { JSONBigInt } from "@hathor/wallet-lib/lib/utils/bigint";
+import { applyWalletLibBigIntPatch } from "../../src/bigint-patch";
 
 /**
  * Tests for the Bun/JSC BigInt reviver replacement.
@@ -10,28 +11,10 @@ import { JSONBigInt } from "@hathor/wallet-lib/lib/utils/bigint";
  * it logs an error and re-throws. We replace the reviver entirely so the
  * JSC case is handled silently — matching V8 behavior.
  *
- * We replicate the replacement here to test it in isolation.
+ * The real patch is applied once in beforeAll before running assertions.
  */
 beforeAll(() => {
-  JSONBigInt.bigIntReviver = function bunCompatibleBigIntReviver(
-    _key: string,
-    value: unknown,
-    context: { source: string }
-  ) {
-    if (typeof value !== "number") return value;
-    try {
-      const bigIntValue = BigInt(context.source);
-      if (bigIntValue < Number.MIN_SAFE_INTEGER || bigIntValue > Number.MAX_SAFE_INTEGER) {
-        return bigIntValue;
-      }
-      return value;
-    } catch (e) {
-      if (e instanceof SyntaxError) {
-        return value;
-      }
-      throw e;
-    }
-  };
+  applyWalletLibBigIntPatch();
 });
 
 test("parses float numbers without crashing", () => {

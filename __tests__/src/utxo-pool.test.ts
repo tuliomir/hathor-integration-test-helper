@@ -7,7 +7,7 @@ import {
   getPoolStats,
   addTestUtxos,
   setLargeUtxo,
-} from "./utxo-pool.service";
+} from "../../src/utxo-pool.service";
 
 // Reset pool state before each test by repopulating
 function resetPool() {
@@ -72,13 +72,16 @@ describe("utxo-pool.service", () => {
       ]);
 
       const u1 = await reserveUtxo(500n);
-      expect(u1.txId).toBe("first");
+      expect(u1.utxo.txId).toBe("first");
+      expect(u1.source).toBe("test");
 
       const u2 = await reserveUtxo(500n);
-      expect(u2.txId).toBe("second");
+      expect(u2.utxo.txId).toBe("second");
+      expect(u2.source).toBe("test");
 
       const u3 = await reserveUtxo(500n);
-      expect(u3.txId).toBe("third");
+      expect(u3.utxo.txId).toBe("third");
+      expect(u3.source).toBe("test");
     });
 
     test("falls back to leftoverUtxos when testUtxos empty", async () => {
@@ -94,7 +97,8 @@ describe("utxo-pool.service", () => {
       expect(stats.leftoverUtxos).toBe(1);
 
       const u = await reserveUtxo(400n);
-      expect(u.txId).toBe("leftover1");
+      expect(u.utxo.txId).toBe("leftover1");
+      expect(u.source).toBe("leftover");
     });
 
     test("throws when no UTXOs available for small amount", async () => {
@@ -109,8 +113,9 @@ describe("utxo-pool.service", () => {
       ]);
 
       const u = await reserveUtxo(50000n);
-      expect(u.txId).toBe("big");
-      expect(u.amount).toBe(100000n);
+      expect(u.utxo.txId).toBe("big");
+      expect(u.utxo.amount).toBe(100000n);
+      expect(u.source).toBe("large");
 
       // largeUtxo should now be null
       const stats = getPoolStats();
@@ -119,16 +124,7 @@ describe("utxo-pool.service", () => {
 
     test("times out when no large UTXO available", async () => {
       populateFromUtxos([]);
-
-      // Override timeout to be short for testing
-      const originalTimeout = (await import("./config")).config.FUND_TIMEOUT_MS;
-      (await import("./config")).config.FUND_TIMEOUT_MS = 50;
-
-      try {
-        await expect(reserveUtxo(50000n)).rejects.toThrow("Timed out");
-      } finally {
-        (await import("./config")).config.FUND_TIMEOUT_MS = originalTimeout;
-      }
+      await expect(reserveUtxo(50000n, { timeoutMs: 50 })).rejects.toThrow("Timed out");
     });
   });
 
@@ -160,20 +156,17 @@ describe("utxo-pool.service", () => {
     test("resolves waiter when large UTXO returned", async () => {
       populateFromUtxos([]);
 
-      // Override timeout
-      const cfg = (await import("./config")).config;
-      cfg.FUND_TIMEOUT_MS = 5000;
-
       // Start waiting for large UTXO
-      const promise = reserveUtxo(50000n);
+      const promise = reserveUtxo(50000n, { timeoutMs: 5000 });
 
       // Return a large UTXO after a short delay
       setTimeout(() => {
         returnChange({ txId: "returned", index: 0, amount: 100000n });
       }, 10);
 
-      const utxo = await promise;
-      expect(utxo.txId).toBe("returned");
+      const reserved = await promise;
+      expect(reserved.utxo.txId).toBe("returned");
+      expect(reserved.source).toBe("large");
     });
   });
 

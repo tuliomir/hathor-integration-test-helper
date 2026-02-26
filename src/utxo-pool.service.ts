@@ -1,9 +1,20 @@
 import { config } from "./config";
+import { logger } from "./logger";
 
+/** An unspent transaction output identified by txId and output index. */
 export interface Utxo {
   txId: string;
   index: number;
   amount: bigint;
+}
+
+/** Which pool bucket the reserved UTXO was drawn from. */
+export type UtxoSource = "test" | "large" | "leftover";
+
+/** A UTXO reserved for a funding transaction, tagged with its source bucket. */
+export interface ReservedUtxo {
+  utxo: Utxo;
+  source: UtxoSource;
 }
 
 /** FIFO queue of ~UTXO_SPLIT_AMOUNT HTR UTXOs for standard test funding */
@@ -17,9 +28,34 @@ let leftoverUtxos: Utxo[] = [];
 
 /** Waiters for the large UTXO (resolved when one becomes available) */
 const largeUtxoWaiters: Array<{
+  amount: bigint;
   resolve: (utxo: Utxo) => void;
   reject: (err: Error) => void;
+  cancel: () => void;
 }> = [];
+
+function rejectAndClearLargeUtxoWaiters(reason: string): void {
+  while (largeUtxoWaiters.length > 0) {
+    const waiter = largeUtxoWaiters.shift()!;
+    waiter.cancel();
+    waiter.reject(new Error(reason));
+  }
+}
+
+function dispatchLargeUtxoToWaiter(utxo: Utxo): boolean {
+  const waiterIndex = largeUtxoWaiters.findIndex((waiter) => waiter.amount <= utxo.amount);
+  if (waiterIndex === -1) {
+    return false;
+  }
+
+  const waiter = largeUtxoWaiters.splice(waiterIndex, 1)[0];
+  if (!waiter) {
+    return false;
+  }
+  waiter.cancel();
+  waiter.resolve(utxo);
+  return true;
+}
 
 /**
  * Categorize a UTXO into the appropriate bucket.
@@ -38,11 +74,7 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
   testUtxos = [];
   largeUtxo = null;
   leftoverUtxos = [];
-  // Reject any pending waiters and clear the queue
-  while (largeUtxoWaiters.length > 0) {
-    const waiter = largeUtxoWaiters.shift()!;
-    waiter.reject(new Error("Pool reset"));
-  }
+  rejectAndClearLargeUtxoWaiters("Pool reset");
 
   let largestAmount = 0n;
   let largestUtxo: Utxo | null = null;
@@ -66,11 +98,12 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
 
   largeUtxo = largestUtxo;
 
-  console.log(
-    `[utxo-pool] Populated: ${testUtxos.length} test, ` +
-    `${largeUtxo ? largeUtxo.amount : 0} large, ` +
-    `${leftoverUtxos.length} leftover`
-  );
+  logger.info({
+    event: "utxo_pool.populated",
+    testUtxos: testUtxos.length,
+    largeUtxoAmount: largeUtxo ? largeUtxo.amount.toString() : "0",
+    leftoverUtxos: leftoverUtxos.length,
+  });
 }
 
 /**
@@ -82,16 +115,24 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
  *
  * The synchronous dequeue is atomic in the JS event loop — no races.
  */
-export async function reserveUtxo(amount: bigint): Promise<Utxo> {
+export async function reserveUtxo(
+  amount: bigint,
+  options?: { timeoutMs?: number },
+): Promise<ReservedUtxo> {
+  const timeoutMs = options?.timeoutMs ?? config.FUND_TIMEOUT_MS;
+
   if (amount <= config.UTXO_SPLIT_AMOUNT) {
     // Try test-sized pool first
     const utxo = testUtxos.shift();
-    if (utxo) return utxo;
+    if (utxo) return { utxo, source: "test" };
 
     // Fallback: find a sufficient leftover
     const idx = leftoverUtxos.findIndex((u) => u.amount >= amount);
     if (idx !== -1) {
-      return leftoverUtxos.splice(idx, 1)[0]!;
+      return {
+        utxo: leftoverUtxos.splice(idx, 1)[0]!,
+        source: "leftover",
+      };
     }
 
     throw new Error("No available UTXOs for this amount");
@@ -101,23 +142,39 @@ export async function reserveUtxo(amount: bigint): Promise<Utxo> {
   if (largeUtxo && largeUtxo.amount >= amount) {
     const utxo = largeUtxo;
     largeUtxo = null;
-    return utxo;
+    return { utxo, source: "large" };
   }
 
   // Wait for a large UTXO to become available
-  return new Promise<Utxo>((resolve, reject) => {
+  return new Promise<ReservedUtxo>((resolve, reject) => {
+    let settled = false;
+
+    const complete = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+
     const timer = setTimeout(() => {
-      const idx = largeUtxoWaiters.findIndex((w) => w.resolve === resolve);
+      const idx = largeUtxoWaiters.findIndex((w) => w.resolve === wrappedResolve);
       if (idx !== -1) largeUtxoWaiters.splice(idx, 1);
-      reject(new Error(`Timed out waiting for large UTXO (${config.FUND_TIMEOUT_MS}ms)`));
-    }, config.FUND_TIMEOUT_MS);
+      complete(() => {
+        reject(new Error(`Timed out waiting for large UTXO (${timeoutMs}ms)`));
+      });
+    }, timeoutMs);
+
+    const wrappedResolve = (utxo: Utxo) => {
+      complete(() => resolve({ utxo, source: "large" }));
+    };
+    const wrappedReject = (err: Error) => {
+      complete(() => reject(err));
+    };
 
     largeUtxoWaiters.push({
-      resolve: (utxo) => {
-        clearTimeout(timer);
-        resolve(utxo);
-      },
-      reject,
+      amount,
+      resolve: wrappedResolve,
+      reject: wrappedReject,
+      cancel: () => clearTimeout(timer),
     });
   });
 }
@@ -132,21 +189,13 @@ export function returnChange(utxo: Utxo): void {
   }
 
   if (utxo.amount > config.UTXO_SPLIT_AMOUNT) {
+    if (dispatchLargeUtxoToWaiter(utxo)) {
+      return;
+    }
+
     if (!largeUtxo) {
-      // Check if any waiter wants it
-      const waiter = largeUtxoWaiters.shift();
-      if (waiter) {
-        waiter.resolve(utxo);
-        return;
-      }
       largeUtxo = utxo;
     } else {
-      // Already have a large UTXO, check waiters then push to leftovers
-      const waiter = largeUtxoWaiters.shift();
-      if (waiter) {
-        waiter.resolve(utxo);
-        return;
-      }
       leftoverUtxos.push(utxo);
     }
     return;
@@ -166,13 +215,18 @@ export function addTestUtxos(utxos: Utxo[]): void {
  * Set the large UTXO (e.g. change from a split transaction).
  */
 export function setLargeUtxo(utxo: Utxo): void {
+  if (dispatchLargeUtxoToWaiter(utxo)) {
+    return;
+  }
   largeUtxo = utxo;
 }
 
+/** True when the test-sized pool drops below the configured refill threshold. */
 export function needsRefill(): boolean {
   return testUtxos.length < config.REFILL_THRESHOLD;
 }
 
+/** Return current UTXO counts across all three pool buckets. */
 export function getPoolStats() {
   return {
     testUtxos: testUtxos.length,
