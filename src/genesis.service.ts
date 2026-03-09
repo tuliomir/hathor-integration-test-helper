@@ -2,6 +2,7 @@ import HathorWallet from "@hathor/wallet-lib/lib/new/wallet";
 import WalletConnection from "@hathor/wallet-lib/lib/new/connection";
 import walletLibConfig from "@hathor/wallet-lib/lib/config";
 import { TX_WEIGHT_CONSTANTS } from "@hathor/wallet-lib/lib/constants";
+import Transaction from "@hathor/wallet-lib/lib/models/transaction";
 import { config } from "./config";
 import { logger } from "./logger";
 
@@ -38,6 +39,15 @@ export async function initGenesisWallet(): Promise<void> {
     TX_WEIGHT_CONSTANTS.txMinWeight = config.TX_MIN_WEIGHT;
     TX_WEIGHT_CONSTANTS.txWeightCoefficient = 0;
     TX_WEIGHT_CONSTANTS.txMinWeightK = 0;
+
+    // Override calculateWeight to always return the minimum weight.
+    // Even with the constants zeroed, the default implementation may
+    // still produce higher values in edge cases. This guarantees
+    // weight=1 on private testnets with --test-mode-tx-weight.
+    Transaction.prototype.calculateWeight = function () {
+      return config.TX_MIN_WEIGHT;
+    };
+
     logger.info({
       event: "genesis.tx_weight_overridden",
       txMinWeight: config.TX_MIN_WEIGHT,
