@@ -8,6 +8,7 @@ import {
   returnChange,
   needsRefill,
   reserveUtxo,
+  releaseReservation,
   populateFromUtxos,
   getPoolStats,
   type Utxo,
@@ -16,6 +17,7 @@ import {
 import { config } from "./config";
 import { logger } from "./logger";
 import { recordRescan, recordSplit } from "./metrics";
+import { awaitTxObserved, type TxObservationWallet } from "./tx-observation";
 
 let splitInProgress = false;
 let rescanInProgress: Promise<void> | null = null;
@@ -60,6 +62,7 @@ export function getFundingLifecycleState(): FundingLifecycleState {
 export async function splitUtxo(utxo: Utxo): Promise<void> {
   if (splitInProgress) {
     logger.info({ event: "split.skipped_already_in_progress" });
+    releaseReservation(utxo);
     returnChange(utxo);
     return;
   }
@@ -82,6 +85,7 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
         index: utxo.index,
         amount: utxo.amount.toString(),
       });
+      releaseReservation(utxo);
       returnChange(utxo);
       return;
     }
@@ -121,9 +125,17 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
       wallet,
       transaction: tx,
     });
-    await sendTx.runFromMining();
+
+    try {
+      await sendTx.runFromMining();
+    } catch (err) {
+      releaseReservation(utxo);
+      throw err;
+    }
 
     const txId = tx.hash!;
+
+    scheduleReservationRelease(wallet as unknown as TxObservationWallet, utxo, txId, "split");
 
     const newTestUtxos: Utxo[] = [];
     for (let i = 0; i < maxOutputs; i++) {
@@ -161,6 +173,44 @@ export async function splitUtxo(utxo: Utxo): Promise<void> {
   } finally {
     splitInProgress = false;
   }
+}
+
+/**
+ * Defer releasing a reservation until the consuming tx has been observed
+ * by the wallet (so a concurrent `rescanUtxoPool` cannot re-introduce
+ * the just-spent UTXO into a bucket). Bounded by `OBSERVATION_TIMEOUT_MS`;
+ * on timeout the reservation is released with a warn log.
+ */
+function scheduleReservationRelease(
+  wallet: TxObservationWallet,
+  utxo: { txId: string; index: number },
+  spendingTxId: string,
+  context: "fund" | "split",
+): void {
+  awaitTxObserved(wallet, spendingTxId, config.OBSERVATION_TIMEOUT_MS)
+    .then((observed) => {
+      releaseReservation(utxo);
+      if (!observed) {
+        logger.warn({
+          event: "reservation.observation_timeout",
+          context,
+          parentTxId: utxo.txId,
+          parentIndex: utxo.index,
+          spendingTxId,
+          timeoutMs: config.OBSERVATION_TIMEOUT_MS,
+        });
+      }
+    })
+    .catch((err) => {
+      // awaitTxObserved is documented as never rejecting, but defend anyway.
+      releaseReservation(utxo);
+      logger.error({
+        event: "reservation.release_unexpected_error",
+        context,
+        spendingTxId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
 }
 
 /** Result of a successful fund transaction. */
@@ -296,14 +346,21 @@ async function attemptFund(
         index: utxo.index,
         retriesLeft,
       });
+      // Stale UTXO is not in wallet's available set anymore; release the
+      // reservation so rescan + retry can proceed without keeping a ghost
+      // entry in reservedSet.
+      releaseReservation(utxo);
       await rescanUtxoPool();
       return attemptFund(address, amount, retriesLeft - 1);
     }
+    releaseReservation(utxo);
     returnChange(utxo);
     throw err;
   }
 
   const txId = tx.hash!;
+
+  scheduleReservationRelease(wallet as unknown as TxObservationWallet, utxo, txId, "fund");
 
   if (tx.outputs.length > 1) {
     const changeOutput = tx.outputs[1]!;

@@ -17,6 +17,7 @@ export interface AppConfig {
   UTXO_SPLIT_COUNT: number;
   REFILL_THRESHOLD: number;
   FUND_TIMEOUT_MS: number;
+  OBSERVATION_TIMEOUT_MS: number;
   MAX_REQUEST_BODY_BYTES: number;
   WALLET_PASSWORD: string;
   WALLET_PIN_CODE: string;
@@ -158,6 +159,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     issues,
     { min: 1000, max: 300_000 },
   );
+  const OBSERVATION_TIMEOUT_MS = parseIntEnv(
+    env,
+    "OBSERVATION_TIMEOUT_MS",
+    "30000",
+    issues,
+    { min: 1000, max: 300_000 },
+  );
   const MAX_REQUEST_BODY_BYTES = parseIntEnv(
     env,
     "MAX_REQUEST_BODY_BYTES",
@@ -224,6 +232,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     UTXO_SPLIT_COUNT,
     REFILL_THRESHOLD,
     FUND_TIMEOUT_MS,
+    OBSERVATION_TIMEOUT_MS,
     MAX_REQUEST_BODY_BYTES,
     WALLET_PASSWORD: env.WALLET_PASSWORD || "test-password",
     WALLET_PIN_CODE: env.WALLET_PIN_CODE || "123456",

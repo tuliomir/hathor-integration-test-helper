@@ -26,6 +26,37 @@ let largeUtxo: Utxo | null = null;
 /** Variable-amount UTXOs from partial funding change */
 let leftoverUtxos: Utxo[] = [];
 
+/**
+ * Set of UTXOs currently reserved by an in-flight fund/split operation,
+ * keyed by `${txId}:${index}`. The set is the helper's source of truth
+ * for in-flight UTXOs and must NOT be cleared by `populateFromUtxos`,
+ * which only rebuilds bucket views from `wallet.getAvailableUtxos()`.
+ *
+ * This exists so a rescan triggered while another request is mid-flight
+ * cannot re-introduce that request's UTXO into a bucket and hand it to
+ * a second request. See the RFC's "Race-condition freedom" section.
+ */
+const reservedSet = new Set<string>();
+
+function utxoKey(u: { txId: string; index: number }): string {
+  return `${u.txId}:${u.index}`;
+}
+
+/** Mark a UTXO as in-flight. Idempotent. */
+function markReserved(u: Utxo): void {
+  reservedSet.add(utxoKey(u));
+}
+
+/** Release an in-flight reservation. Returns true if the entry existed. */
+export function releaseReservation(u: { txId: string; index: number }): boolean {
+  return reservedSet.delete(utxoKey(u));
+}
+
+/** Test helper: snapshot the current reserved set. */
+export function getReservedKeys(): string[] {
+  return Array.from(reservedSet);
+}
+
 /** Waiters for the large UTXO (resolved when one becomes available) */
 const largeUtxoWaiters: Array<{
   amount: bigint;
@@ -69,6 +100,13 @@ function isTestSized(amount: bigint): boolean {
 
 /**
  * After genesis wallet syncs, scan its UTXOs and sort them into buckets.
+ *
+ * UTXOs currently reserved by an in-flight operation are excluded:
+ * the wallet's view may still show an in-flight UTXO as available
+ * (during the build/sign window or before WS observation), and
+ * re-introducing it here would let a second request reserve the
+ * same UTXO. The reservation owner is responsible for releasing
+ * it once the consuming tx is observed.
  */
 export function populateFromUtxos(utxos: Array<{ txId: string; index: number; value: bigint }>): void {
   testUtxos = [];
@@ -78,8 +116,14 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
 
   let largestAmount = 0n;
   let largestUtxo: Utxo | null = null;
+  let skippedReserved = 0;
 
   for (const u of utxos) {
+    if (reservedSet.has(utxoKey(u))) {
+      skippedReserved += 1;
+      continue;
+    }
+
     const utxo: Utxo = { txId: u.txId, index: u.index, amount: u.value };
 
     if (isTestSized(u.value)) {
@@ -103,6 +147,7 @@ export function populateFromUtxos(utxos: Array<{ txId: string; index: number; va
     testUtxos: testUtxos.length,
     largeUtxoAmount: largeUtxo ? largeUtxo.amount.toString() : "0",
     leftoverUtxos: leftoverUtxos.length,
+    skippedReserved,
   });
 }
 
@@ -124,15 +169,17 @@ export async function reserveUtxo(
   if (amount <= config.UTXO_SPLIT_AMOUNT) {
     // Try test-sized pool first
     const utxo = testUtxos.shift();
-    if (utxo) return { utxo, source: "test" };
+    if (utxo) {
+      markReserved(utxo);
+      return { utxo, source: "test" };
+    }
 
     // Fallback: find a sufficient leftover
     const idx = leftoverUtxos.findIndex((u) => u.amount >= amount);
     if (idx !== -1) {
-      return {
-        utxo: leftoverUtxos.splice(idx, 1)[0]!,
-        source: "leftover",
-      };
+      const leftover = leftoverUtxos.splice(idx, 1)[0]!;
+      markReserved(leftover);
+      return { utxo: leftover, source: "leftover" };
     }
 
     throw new Error("No available UTXOs for this amount");
@@ -142,6 +189,7 @@ export async function reserveUtxo(
   if (largeUtxo && largeUtxo.amount >= amount) {
     const utxo = largeUtxo;
     largeUtxo = null;
+    markReserved(utxo);
     return { utxo, source: "large" };
   }
 
@@ -164,7 +212,10 @@ export async function reserveUtxo(
     }, timeoutMs);
 
     const wrappedResolve = (utxo: Utxo) => {
-      complete(() => resolve({ utxo, source: "large" }));
+      complete(() => {
+        markReserved(utxo);
+        resolve({ utxo, source: "large" });
+      });
     };
     const wrappedReject = (err: Error) => {
       complete(() => reject(err));
