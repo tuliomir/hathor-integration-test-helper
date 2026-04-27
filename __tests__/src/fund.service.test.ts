@@ -1,9 +1,14 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { EventEmitter } from "node:events";
 import { populateFromUtxos } from "../../src/utxo-pool.service";
 
 let sendAttempts = 0;
 
-const mockWallet = {
+// Mock wallet exposes the surface fund.service touches:
+//   - buildTxTemplate / getAvailableUtxos for tx construction & rescan
+//   - getTx + 'new-tx' event for the observation-based reservation release
+const mockWalletEvents = new EventEmitter();
+const mockWallet = Object.assign(mockWalletEvents, {
   async buildTxTemplate() {
     return {
       hash: `tx-${sendAttempts + 1}`,
@@ -13,7 +18,12 @@ const mockWallet = {
   async *getAvailableUtxos() {
     yield { txId: "rescanned-utxo", index: 0, value: 1000n };
   },
-};
+  // Pretend every tx is already observed by the wallet — fund.service
+  // can release reservations immediately without waiting on 'new-tx'.
+  async getTx(_id: string) {
+    return { id: _id };
+  },
+});
 
 mock.module("@hathor/wallet-lib/lib/template/transaction", () => ({
   TransactionTemplateBuilder: {

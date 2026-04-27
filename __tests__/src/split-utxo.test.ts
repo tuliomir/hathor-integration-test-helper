@@ -1,4 +1,5 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { EventEmitter } from "node:events";
 import { populateFromUtxos, getPoolStats } from "../../src/utxo-pool.service";
 
 let buildCount = 0;
@@ -28,17 +29,25 @@ mock.module("@hathor/wallet-lib/lib/new/sendTransaction", () => ({
   },
 }));
 
-mock.module("../../src/genesis.service", () => ({
-  getGenesisWallet: () => ({
-    async buildTxTemplate() {
-      buildCount += 1;
-      const outputs = Array.from({ length: 11 }, (_, i) => ({ value: i < 10 ? 1000 : 90000 }));
-      return { hash: `split-tx-${buildCount}`, outputs };
-    },
-    async *getAvailableUtxos() {},
-  }),
-  getGenesisAddress: () => "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",
-}));
+mock.module("../../src/genesis.service", () => {
+  const events = new EventEmitter();
+  return {
+    getGenesisWallet: () => Object.assign(events, {
+      async buildTxTemplate() {
+        buildCount += 1;
+        const outputs = Array.from({ length: 11 }, (_, i) => ({ value: i < 10 ? 1000 : 90000 }));
+        return { hash: `split-tx-${buildCount}`, outputs };
+      },
+      async *getAvailableUtxos() {},
+      // Pretend the split tx is already observed so the reservation
+      // release runs without waiting on a 'new-tx' event.
+      async getTx(id: string) {
+        return { id };
+      },
+    }),
+    getGenesisAddress: () => "WjS6pizxsgNQypgYvGQ8jDB9JMS4P9nVgk",
+  };
+});
 
 beforeEach(() => {
   buildCount = 0;

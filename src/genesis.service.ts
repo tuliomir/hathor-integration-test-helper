@@ -36,7 +36,11 @@ export async function initGenesisWallet(): Promise<void> {
   // Override all three to produce minimal weights, matching the approach
   // in wallet-lib's own integration test setup.
   if (config.TX_MIN_WEIGHT) {
-    TX_WEIGHT_CONSTANTS.txMinWeight = config.TX_MIN_WEIGHT;
+    // Capture in a local const so the closure below sees a `number` rather
+    // than `number | undefined` — the optional config field cannot be
+    // narrowed through a function expression that re-reads it.
+    const txMinWeight = config.TX_MIN_WEIGHT;
+    TX_WEIGHT_CONSTANTS.txMinWeight = txMinWeight;
     TX_WEIGHT_CONSTANTS.txWeightCoefficient = 0;
     TX_WEIGHT_CONSTANTS.txMinWeightK = 0;
 
@@ -45,12 +49,12 @@ export async function initGenesisWallet(): Promise<void> {
     // still produce higher values in edge cases. This guarantees
     // weight=1 on private testnets with --test-mode-tx-weight.
     Transaction.prototype.calculateWeight = function () {
-      return config.TX_MIN_WEIGHT;
+      return txMinWeight;
     };
 
     logger.info({
       event: "genesis.tx_weight_overridden",
-      txMinWeight: config.TX_MIN_WEIGHT,
+      txMinWeight,
     });
   }
 
