@@ -63,7 +63,7 @@ async function setupFundedWallet() {
 
   if (!fundRes.ok) {
     const err = await fundRes.json();
-    throw new Error(`fund failed (${fundRes.status}): ${err.code}`);
+    throw new Error(`fund failed (${fundRes.status}): ${err.error}`);
   }
 
   const funded = await fundRes.json();

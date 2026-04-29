@@ -347,13 +347,25 @@ components:
         splitFailures:
           type: integer
     ErrorResponse:
+      description: >
+        Standard error body, defined by the RFC. `error` carries the
+        machine-readable code; `message` is human text; `retryable` tells
+        the client whether automatic retry with backoff is appropriate.
       type: object
-      required: [error, code, message]
+      required: [error, message, retryable]
       properties:
         error:
           type: string
-        code:
-          type: string
+          enum:
+            - POOL_EXHAUSTED
+            - SPLIT_IN_PROGRESS
+            - UTXO_STALE
+            - FUND_TIMEOUT
+            - INVALID_REQUEST
+            - SERVICE_NOT_READY
+            - INTERNAL_ERROR
+            - UNHANDLED_ERROR
         message:
           type: string
-        details: {}
+        retryable:
+          type: boolean
