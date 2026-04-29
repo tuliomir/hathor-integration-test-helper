@@ -116,52 +116,45 @@ describe("GET /multisigWallet", () => {
   });
 });
 
-describe("GET /multisigWallet validation", () => {
+describe("GET /multisigWallet validation (RFC INVALID_REQUEST)", () => {
+  async function expectInvalidRequest(response: Response, fragment: string) {
+    expect(response.status).toBe(400);
+    const body = await response.json() as { error: string; message: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
+    expect(body.message).toContain(fragment);
+  }
+
   test("returns 400 when missing parameters", async () => {
     const response = handleMultisigWallet(new Request("http://localhost/multisigWallet"));
-    expect(response.status).toBe(400);
-
-    const body = await response.json() as { message: string };
-    expect(body.message).toContain("Missing required query parameters");
+    await expectInvalidRequest(response, "Missing required query parameters");
   });
 
   test("returns 400 when participants < 1", async () => {
     const response = handleMultisigWallet(
       new Request("http://localhost/multisigWallet?participants=0&numSignatures=1"),
     );
-    expect(response.status).toBe(400);
-
-    const body = await response.json() as { message: string };
-    expect(body.message).toBe("participants must be >= 1");
+    await expectInvalidRequest(response, "participants must be >= 1");
   });
 
   test("returns 400 when numSignatures < 1", async () => {
     const response = handleMultisigWallet(
       new Request("http://localhost/multisigWallet?participants=2&numSignatures=0"),
     );
-    expect(response.status).toBe(400);
-
-    const body = await response.json() as { message: string };
-    expect(body.message).toBe("numSignatures must be >= 1");
+    await expectInvalidRequest(response, "numSignatures must be >= 1");
   });
 
   test("returns 400 when numSignatures > participants", async () => {
     const response = handleMultisigWallet(
       new Request("http://localhost/multisigWallet?participants=2&numSignatures=5"),
     );
-    expect(response.status).toBe(400);
-
-    const body = await response.json() as { message: string };
-    expect(body.message).toBe("numSignatures must be <= participants");
+    await expectInvalidRequest(response, "numSignatures must be <= participants");
   });
 
   test("returns 400 for non-numeric parameters", async () => {
     const response = handleMultisigWallet(
       new Request("http://localhost/multisigWallet?participants=abc&numSignatures=2"),
     );
-    expect(response.status).toBe(400);
-
-    const body = await response.json() as { message: string };
-    expect(body.message).toContain("must be valid numbers");
+    await expectInvalidRequest(response, "must be valid numbers");
   });
 });

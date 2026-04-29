@@ -18,6 +18,11 @@ import { config } from "./config";
 import { logger } from "./logger";
 import { recordRescan, recordSplit } from "./metrics";
 import { awaitTxObserved, type TxObservationWallet } from "./tx-observation";
+import {
+  PoolExhaustedError,
+  SplitInProgressError,
+  UtxoStaleError,
+} from "./errors";
 
 let splitInProgress = false;
 let rescanInProgress: Promise<void> | null = null;
@@ -37,6 +42,15 @@ export interface FundingLifecycleState {
   lastSplitError: string | null;
   lastRescanAt: string | null;
   lastRescanError: string | null;
+}
+
+/**
+ * Test-only: force `splitInProgress` so unit tests can assert that a
+ * pool-exhausted reservation is rewritten to {@link SplitInProgressError}.
+ * Not exported through any production code path.
+ */
+export function __setSplitInProgressForTest(value: boolean): void {
+  splitInProgress = value;
 }
 
 /** Return a point-in-time snapshot of split, rescan, and refill states. */
@@ -307,7 +321,19 @@ async function attemptFund(
   amount: bigint,
   retriesLeft: number,
 ): Promise<FundResult> {
-  const { utxo, source: utxoSource } = await reserveUtxo(amount);
+  let reserved;
+  try {
+    reserved = await reserveUtxo(amount);
+  } catch (err) {
+    // RFC: when a small-amount reservation fails because the test pool is
+    // empty AND a split is currently running, surface SPLIT_IN_PROGRESS so
+    // clients see "pool will refill shortly" rather than "exhausted, give up".
+    if (err instanceof PoolExhaustedError && splitInProgress) {
+      throw new SplitInProgressError();
+    }
+    throw err;
+  }
+  const { utxo, source: utxoSource } = reserved;
 
   const wallet = getGenesisWallet();
   const genesisAddr = getGenesisAddress();
@@ -355,6 +381,13 @@ async function attemptFund(
     }
     releaseReservation(utxo);
     returnChange(utxo);
+    if (isStaleUtxoError(err)) {
+      // Stale on the final attempt — RFC's UTXO_STALE response.
+      throw new UtxoStaleError(
+        err instanceof Error ? err.message : "Reserved UTXO was already spent",
+        { cause: err },
+      );
+    }
     throw err;
   }
 

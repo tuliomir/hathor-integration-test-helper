@@ -1,5 +1,6 @@
 import { config } from "./config";
 import { logger } from "./logger";
+import { PoolExhaustedError, FundTimeoutError } from "./errors";
 
 /** An unspent transaction output identified by txId and output index. */
 export interface Utxo {
@@ -69,7 +70,7 @@ function rejectAndClearLargeUtxoWaiters(reason: string): void {
   while (largeUtxoWaiters.length > 0) {
     const waiter = largeUtxoWaiters.shift()!;
     waiter.cancel();
-    waiter.reject(new Error(reason));
+    waiter.reject(new PoolExhaustedError(reason));
   }
 }
 
@@ -182,7 +183,9 @@ export async function reserveUtxo(
       return { utxo: leftover, source: "leftover" };
     }
 
-    throw new Error("No available UTXOs for this amount");
+    throw new PoolExhaustedError(
+      "No available UTXOs for this amount",
+    );
   }
 
   // Large amount: claim largeUtxo or wait
@@ -207,7 +210,7 @@ export async function reserveUtxo(
       const idx = largeUtxoWaiters.findIndex((w) => w.resolve === wrappedResolve);
       if (idx !== -1) largeUtxoWaiters.splice(idx, 1);
       complete(() => {
-        reject(new Error(`Timed out waiting for large UTXO (${timeoutMs}ms)`));
+        reject(new FundTimeoutError(timeoutMs));
       });
     }, timeoutMs);
 

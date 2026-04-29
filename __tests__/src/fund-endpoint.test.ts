@@ -83,28 +83,34 @@ describe("POST /fund", () => {
     });
   }
 
-  test("returns 400 when address missing", async () => {
+  test("returns 400 INVALID_REQUEST when address missing", async () => {
     const res = await handleFund(fundRequest({ amount: 100 }));
     expect(res.status).toBe(400);
 
-    const body = await res.json() as { code: string };
-    expect(body.code).toBe("INVALID_ADDRESS");
+    const body = await res.json() as { error: string; message: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
+    expect(typeof body.message).toBe("string");
   });
 
-  test("returns 400 when address is empty string", async () => {
+  test("returns 400 INVALID_REQUEST when address is empty string", async () => {
     const res = await handleFund(fundRequest({ address: "", amount: 100 }));
     expect(res.status).toBe(400);
+    const body = await res.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
-  test("returns 400 when amount is negative", async () => {
+  test("returns 400 INVALID_REQUEST when amount is negative", async () => {
     const res = await handleFund(fundRequest({ address: validAddress, amount: -10 }));
     expect(res.status).toBe(400);
 
-    const body = await res.json() as { code: string };
-    expect(body.code).toBe("INVALID_AMOUNT");
+    const body = await res.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
-  test("returns 400 for invalid JSON", async () => {
+  test("returns 400 INVALID_REQUEST for invalid JSON", async () => {
     const res = await handleFund(
       new Request("http://localhost/fund", {
         method: "POST",
@@ -113,9 +119,12 @@ describe("POST /fund", () => {
       }),
     );
     expect(res.status).toBe(400);
+    const body = await res.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
-  test("returns 400 for invalid content type", async () => {
+  test("returns 400 INVALID_REQUEST for invalid content type", async () => {
     const res = await handleFund(
       new Request("http://localhost/fund", {
         method: "POST",
@@ -125,8 +134,9 @@ describe("POST /fund", () => {
     );
     expect(res.status).toBe(400);
 
-    const body = await res.json() as { code: string };
-    expect(body.code).toBe("INVALID_CONTENT_TYPE");
+    const body = await res.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
   test("returns success with valid address and amount", async () => {
@@ -139,13 +149,14 @@ describe("POST /fund", () => {
     expect(body).toHaveProperty("utxoSource");
   });
 
-  test("returns 503 when genesis not ready", async () => {
+  test("returns 503 SERVICE_NOT_READY when genesis not ready", async () => {
     genesisReady = false;
     try {
       const res = await handleFund(fundRequest({ address: validAddress, amount: 100 }));
       expect(res.status).toBe(503);
-      const body = await res.json() as { code: string };
-      expect(body.code).toBe("GENESIS_NOT_READY");
+      const body = await res.json() as { error: string; message: string; retryable: boolean };
+      expect(body.error).toBe("SERVICE_NOT_READY");
+      expect(body.retryable).toBe(true);
     } finally {
       genesisReady = true;
     }

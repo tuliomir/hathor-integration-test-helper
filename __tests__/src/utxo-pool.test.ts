@@ -8,6 +8,7 @@ import {
   addTestUtxos,
   setLargeUtxo,
 } from "../../src/utxo-pool.service";
+import { PoolExhaustedError, FundTimeoutError } from "../../src/errors";
 
 // Reset pool state before each test by repopulating
 function resetPool() {
@@ -107,6 +108,11 @@ describe("utxo-pool.service", () => {
       await expect(reserveUtxo(500n)).rejects.toThrow("No available UTXOs");
     });
 
+    test("throws PoolExhaustedError (RFC code) for empty small-amount pool", async () => {
+      populateFromUtxos([]);
+      await expect(reserveUtxo(500n)).rejects.toBeInstanceOf(PoolExhaustedError);
+    });
+
     test("claims largeUtxo for large amounts", async () => {
       populateFromUtxos([
         { txId: "big", index: 0, value: 100000n },
@@ -125,6 +131,13 @@ describe("utxo-pool.service", () => {
     test("times out when no large UTXO available", async () => {
       populateFromUtxos([]);
       await expect(reserveUtxo(50000n, { timeoutMs: 50 })).rejects.toThrow("Timed out");
+    });
+
+    test("throws FundTimeoutError (RFC code) when waiter expires", async () => {
+      populateFromUtxos([]);
+      await expect(
+        reserveUtxo(50000n, { timeoutMs: 50 }),
+      ).rejects.toBeInstanceOf(FundTimeoutError);
     });
   });
 

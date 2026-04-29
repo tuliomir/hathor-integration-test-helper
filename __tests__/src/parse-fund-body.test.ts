@@ -47,8 +47,9 @@ describe("parseFundBody", () => {
     if (!isResponse(result)) return;
     expect(result.status).toBe(400);
 
-    const body = await result.json() as { code: string };
-    expect(body.code).toBe("INVALID_ADDRESS");
+    const body = await result.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
   test("returns 400 when address is invalid", async () => {
@@ -59,8 +60,9 @@ describe("parseFundBody", () => {
     if (!isResponse(result)) return;
     expect(result.status).toBe(400);
 
-    const body = await result.json() as { code: string };
-    expect(body.code).toBe("INVALID_ADDRESS");
+    const body = await result.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
   test("accepts numeric integer amount", async () => {
@@ -80,8 +82,9 @@ describe("parseFundBody", () => {
     if (!isResponse(result)) return;
 
     expect(result.status).toBe(400);
-    const body = await result.json() as { code: string };
-    expect(body.code).toBe("INVALID_AMOUNT");
+    const body = await result.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
   test("accepts string integer amount", async () => {
@@ -119,8 +122,9 @@ describe("parseFundBody", () => {
     if (!isResponse(result)) return;
     expect(result.status).toBe(400);
 
-    const body = await result.json() as { code: string };
-    expect(body.code).toBe("INVALID_CONTENT_TYPE");
+    const body = await result.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 
   test("returns 413 for oversized body", async () => {
@@ -141,7 +145,21 @@ describe("parseFundBody", () => {
     if (!isResponse(result)) return;
 
     expect(result.status).toBe(400);
-    const body = await result.json() as { code: string };
-    expect(body.code).toBe("INVALID_JSON_BODY");
+    const body = await result.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
+  });
+
+  test("returns 413 INVALID_REQUEST shape for oversized body", async () => {
+    const oversized = "x".repeat(config.MAX_REQUEST_BODY_BYTES + 1);
+    const result = await parseFundBody(
+      fundReq(`{"address":"${validAddress}","amount":"1","extra":"${oversized}"}`),
+    );
+    expect(isResponse(result)).toBe(true);
+    if (!isResponse(result)) return;
+    expect(result.status).toBe(413);
+    const body = await result.json() as { error: string; retryable: boolean };
+    expect(body.error).toBe("INVALID_REQUEST");
+    expect(body.retryable).toBe(false);
   });
 });

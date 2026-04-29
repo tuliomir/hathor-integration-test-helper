@@ -6,11 +6,12 @@ import { isGenesisReady, getGenesisAddress } from "./genesis.service";
 import { fundAddress } from "./fund.service";
 import { getPoolStats } from "./utxo-pool.service";
 import { config } from "./config";
-import { jsonError } from "./http";
+import { jsonError, jsonErrorFromService } from "./http";
 import { logger } from "./logger";
 import { getMetricsSnapshot, recordFundSuccess } from "./metrics";
 import { getStartupState } from "./startup";
 import { getFundingLifecycleState } from "./fund.service";
+import { ServiceError, ServiceNotReadyError, InvalidRequestError } from "./errors";
 
 let fundSeq = 0;
 
@@ -29,12 +30,11 @@ export function handleMultisigWallet(req: Request): Response {
   const participantsParam = url.searchParams.get("participants");
   const numSignaturesParam = url.searchParams.get("numSignatures");
 
-  // Validation
   if (!participantsParam || !numSignaturesParam) {
-    return jsonError(
-      400,
-      "MISSING_QUERY_PARAMS",
-      "Missing required query parameters: participants and numSignatures",
+    return jsonErrorFromService(
+      new InvalidRequestError(
+        "Missing required query parameters: participants and numSignatures",
+      ),
     );
   }
 
@@ -42,26 +42,28 @@ export function handleMultisigWallet(req: Request): Response {
   const numSignatures = parseInt(numSignaturesParam, 10);
 
   if (isNaN(participants) || isNaN(numSignatures)) {
-    return jsonError(
-      400,
-      "INVALID_QUERY_PARAMS",
-      "participants and numSignatures must be valid numbers",
+    return jsonErrorFromService(
+      new InvalidRequestError(
+        "participants and numSignatures must be valid numbers",
+      ),
     );
   }
 
   if (participants < 1) {
-    return jsonError(400, "INVALID_PARTICIPANTS", "participants must be >= 1");
+    return jsonErrorFromService(
+      new InvalidRequestError("participants must be >= 1"),
+    );
   }
 
   if (numSignatures < 1) {
-    return jsonError(400, "INVALID_SIGNATURES", "numSignatures must be >= 1");
+    return jsonErrorFromService(
+      new InvalidRequestError("numSignatures must be >= 1"),
+    );
   }
 
   if (numSignatures > participants) {
-    return jsonError(
-      400,
-      "INVALID_SIGNATURES",
-      "numSignatures must be <= participants",
+    return jsonErrorFromService(
+      new InvalidRequestError("numSignatures must be <= participants"),
     );
   }
 
@@ -73,7 +75,7 @@ export function handleMultisigWallet(req: Request): Response {
 /** POST /fund — reserve a UTXO and send funds to the requested address. */
 export async function handleFund(req: Request): Promise<Response> {
   if (!isGenesisReady()) {
-    return jsonError(503, "GENESIS_NOT_READY", "Genesis wallet not ready");
+    return jsonErrorFromService(new ServiceNotReadyError());
   }
 
   const parsed = await parseFundBody(req);
@@ -100,12 +102,13 @@ export async function handleFund(req: Request): Promise<Response> {
       headers: { "Content-Type": "application/json" },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    if (message.includes("No available UTXOs") || message.includes("Timed out")) {
-      return jsonError(409, "UTXO_UNAVAILABLE", message);
+    if (err instanceof ServiceError) {
+      // RFC's six documented error codes are surfaced via their descriptors.
+      return jsonErrorFromService(err);
     }
+    const message = err instanceof Error ? err.message : "Unknown error";
     logger.error({ event: "fund.failed", error: message });
-    return jsonError(500, "FUNDING_FAILED", message);
+    return jsonError(500, "INTERNAL_ERROR", message, false);
   }
 }
 
