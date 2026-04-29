@@ -1,3 +1,5 @@
+import { getCurrentTestName } from "./log-context";
+
 /** Severity levels supported by the structured logger. */
 type LogLevel = "info" | "warn" | "error";
 
@@ -5,14 +7,23 @@ type LogLevel = "info" | "warn" | "error";
 interface LogPayload {
   event: string;
   requestId?: string;
+  testName?: string;
   [key: string]: unknown;
 }
 
 function write(level: LogLevel, payload: LogPayload): void {
+  // Pull the X-Test-Name binding from AsyncLocalStorage so logs emitted
+  // by background ops triggered from a request still carry the test name.
+  // An explicit testName on the payload wins, matching the RFC's intent
+  // that callers can override at the call site if needed.
+  const testName = payload.testName ?? getCurrentTestName();
+  const enriched: LogPayload =
+    testName === undefined ? payload : { ...payload, testName };
+
   let entry: string;
   try {
     entry = JSON.stringify(
-      { ts: new Date().toISOString(), level, ...payload },
+      { ts: new Date().toISOString(), level, ...enriched },
       (_k, v) => (typeof v === "bigint" ? v.toString() : v),
     );
   } catch {
